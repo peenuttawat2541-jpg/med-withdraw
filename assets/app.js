@@ -583,12 +583,12 @@ function expandDash_(d) {
   let TAB = 'dash';
   function loadAdmin() {
     return Promise.all([api('getAdminData', TOKEN), api('getDashData', TOKEN)]).then(([a, d]) => {
-      AD = a; DASH = d; DX = expandDash_(d); APP_ICON = hasIcon(a.app.icon) ? a.app.icon : 'cross';
+      AD = a; DASH = d; DX = expandDash_(d); YD = null; APP_ICON = hasIcon(a.app.icon) ? a.app.icon : 'cross';
       show('vAdmin'); renderAdminShell(); renderTab();
     }).catch((e) => { if (!onAuthErr(e)) failView(e.message, () => loadAdmin()); });
   }
   function reloadDash() { return api('getDashData', TOKEN).then((d) => { DASH = d; DX = expandDash_(d); }); }
-  function setAD(a) { AD = a; renderTab(); }
+  function setAD(a) { AD = a; YD = null; renderTab(); }
   function renderAdminShell() {
     setAppName(AD.app.name);
     $('aWho').textContent = AD.me.name === AD.me.roleName ? AD.me.name : AD.me.name + ' (' + AD.me.roleName + ')';
@@ -599,8 +599,8 @@ function expandDash_(d) {
   $('btnReload').addEventListener('click', () => loadAdmin().then(() => toast('โหลดข้อมูลใหม่แล้ว')));
   function renderTab() {
     document.querySelectorAll('#aTabs button').forEach((b) => { b.classList.toggle('on', b.dataset.tab === TAB); b.setAttribute('aria-current', b.dataset.tab === TAB ? 'page' : 'false'); });
-    $('tDash').hidden = TAB !== 'dash'; $('tStock').hidden = TAB !== 'stock'; $('tReqs').hidden = TAB !== 'reqs'; $('tMaster').hidden = TAB !== 'master'; $('tSet').hidden = TAB !== 'set';
-    ({ dash: renderDash, stock: renderStock, reqs: renderReqs, master: renderMaster, set: renderSet })[TAB]();
+    $('tDash').hidden = TAB !== 'dash'; $('tYear').hidden = TAB !== 'year'; $('tStock').hidden = TAB !== 'stock'; $('tReqs').hidden = TAB !== 'reqs'; $('tMaster').hidden = TAB !== 'master'; $('tSet').hidden = TAB !== 'set';
+    ({ dash: renderDash, year: renderYear, stock: renderStock, reqs: renderReqs, master: renderMaster, set: renderSet })[TAB]();
   }
   const groupName = (id) => { const g = AD.groups.filter((x) => x.id === id)[0]; return g ? g.name : ''; };
   const deptName = (id) => { const d = AD.depts.filter((x) => x.id === id)[0]; return d ? d.short : ''; };
@@ -963,6 +963,99 @@ function expandDash_(d) {
     download(url, AD.app.prefix + '-เบิก-' + isoDay(new Date()) + '.csv');
     setTimeout(() => URL.revokeObjectURL(url), 5000);
     toast('ส่งออก ' + (rows.length - 1) + ' บรรทัดแล้ว');
+  });
+
+  // ---------- สรุปรายปี (getYearData → ตาราง รายการ × ม.ค.–ธ.ค. · เปลี่ยนประเภท/ค้นหาไม่เรียกเซิร์ฟเวอร์)
+  const MON = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+  const YTYPES = [['out', 'เบิก (สแกน)'], ['in', 'รับเข้า'], ['xfer', 'เติมตู้ย่อย'], ['used', 'ใช้จากตู้ (ตรวจนับ)'], ['adj', 'ปรับยอด'], ['close', 'คงเหลือสิ้นเดือน']];
+  let YD = null, YY = '', YT = 'out';
+  $('yType').innerHTML = YTYPES.map((t) => '<option value="' + t[0] + '">' + esc(t[1]) + '</option>').join('');
+  $('yType').addEventListener('change', () => { YT = $('yType').value; drawYear(); });
+  $('yq').addEventListener('input', () => drawYear());
+  $('yYear').addEventListener('change', () => { YY = $('yYear').value; YD = null; renderYear(); });
+  function renderYear() {
+    if (YD && YD.year === (YY || YD.year)) { drawYear(); return; }
+    $('yRows').innerHTML = '<tr><td class="muted" colspan="15">กำลังโหลด…</td></tr>'; $('yFoot').innerHTML = '';
+    const ask = YY;
+    api('getYearData', TOKEN, ask).then((d) => {
+      if (ask !== YY) return;
+      YD = d; YY = d.year;
+      $('yYear').innerHTML = d.years.map((y) => '<option value="' + y + '"' + (y === d.year ? ' selected' : '') + '>พ.ศ. ' + (Number(y) + 543) + '</option>').join('');
+      drawYear();
+    }).catch((e) => { if (!onAuthErr(e)) $('yRows').innerHTML = '<tr><td colspan="15">' + esc(e.message) + '</td></tr>'; });
+  }
+  // ค่าในตาราง: [แถว {name, unit, min, low, v:[12 ค่า หรือ null], total}] ตามประเภท/คำค้นที่เลือก
+  function yearTable() {
+    const q = $('yq').value.trim().toLowerCase(), isBal = YT === 'close';
+    return YD.rows.filter((r) => !q || (r.name + ' ' + r.id).toLowerCase().indexOf(q) >= 0).map((r) => {
+      const v = r.m.map((c) => (c ? c[YT] : null));
+      let last = null;
+      v.forEach((x) => { if (x != null) last = x; });
+      return { name: r.name, unit: r.unit, min: r.min, v: v, total: isBal ? last : v.reduce((s, x) => s + (x || 0), 0) };
+    }).filter((r) => isBal || r.v.some((x) => x));
+  }
+  function drawYear() {
+    if (!YD) return;
+    YT = $('yType').value || 'out';   // เบราว์เซอร์อาจคืนค่าดรอปดาวน์เดิมหลังรีเฟรช
+    const isBal = YT === 'close', rows = yearTable(), tName = YTYPES.filter((t) => t[0] === YT)[0][1];
+    const low = (r, x) => isBal && x != null && r.min !== '' && x <= Number(r.min);
+    const cell = (x, bad) => x == null ? '<td class="n yr-na"></td>' : '<td class="n' + (bad ? ' yr-low' : '') + '">' + (x ? nf(x) : '–') + '</td>';
+    $('yHead').innerHTML = '<tr><th class="yr-n">#</th><th class="yr-name">รายการ</th>' + MON.map((m) => '<th class="n">' + m + '</th>').join('') + '<th class="n yr-tot">' + (isBal ? 'ล่าสุด' : 'รวมทั้งปี') + '</th></tr>';
+    $('yRows').innerHTML = rows.length ? rows.map((r, i) => '<tr><td class="yr-n muted">' + (i + 1) + '</td><td class="yr-name">' + esc(r.name) + (r.unit ? ' <small class="muted">(' + esc(r.unit) + ')</small>' : '') + '</td>' +
+      r.v.map((x) => cell(x, low(r, x))).join('') + '<td class="n yr-tot' + (low(r, r.total) ? ' yr-low' : '') + '">' + (r.total == null ? '' : r.total ? nf(r.total) : '–') + '</td></tr>').join('')
+      : '<tr><td class="muted" colspan="15">ไม่มีความเคลื่อนไหวประเภท "' + esc(tName) + '" ในปีนี้</td></tr>';
+    if (!isBal && rows.length) {
+      const sum = MON.map((_, k) => rows.reduce((s, r) => s + (r.v[k] || 0), 0)), any = MON.map((_, k) => rows.some((r) => r.v[k] != null));
+      $('yFoot').innerHTML = '<tr><td class="yr-n"></td><td class="yr-name">รวมทุกรายการ</td>' + sum.map((x, k) => cell(any[k] ? x : null)).join('') + '<td class="n yr-tot">' + nf(sum.reduce((a, b) => a + b, 0)) + '</td></tr>';
+    } else $('yFoot').innerHTML = '';
+    // จอแคบ: เลื่อนไปเดือนล่าสุดให้เห็นก่อน (คอลัมน์ชื่อค้างไว้)
+    const wrap = $('yBody').querySelector('.yr-wrap'), lastTh = $('yHead').querySelectorAll('th')[Math.max(1, (YD.last || 1) + 1)];
+    requestAnimationFrame(() => {
+      if (wrap.scrollWidth <= wrap.clientWidth || !lastTh) return;
+      const a = wrap.getBoundingClientRect(), b = lastTh.getBoundingClientRect();
+      wrap.scrollLeft = Math.max(0, wrap.scrollLeft + b.right + b.width - a.right);
+    });
+    const by = Number(YD.year) + 543;
+    $('yNote').textContent = (isBal ? 'คงเหลือรวมทุกตู้ ณ สิ้นเดือน · ตัวแดง = ต่ำกว่าขั้นต่ำ' : 'หน่วยตามรายการ') + ' · เดือนที่ยังไม่ถึงเว้นว่าง · ข้อมูล ณ ' + fmtDT(YD.updated);
+    $('yPrintHead').innerHTML = '<img class="brandmark" src="' + LOGO_SVG + '" alt=""><div><h2>' + esc(AD.app.name) + ': สรุปรายปี พ.ศ. ' + by + '</h2><span class="muted">' + esc(tName) + ' (พิมพ์เมื่อ ' + esc(new Date().toLocaleString('th-TH')) + ')</span></div>';
+  }
+  const yStamp = () => AD.app.prefix + '-สรุปปี' + (Number(YD.year) + 543) + '-' + YT;
+  // ถ่ายรูปทั้งตาราง (ไม่ตัดตามความกว้างจอ)
+  function snapYear() {
+    const w = $('yBody').querySelector('.yr-wrap'), t = w.querySelector('table');
+    $('yBody').classList.add('yr-shot');
+    return snap($('yBody'), { width: Math.max($('yBody').scrollWidth, t.scrollWidth + 24), windowWidth: Math.max(window.innerWidth, t.scrollWidth + 80) })
+      .finally(() => $('yBody').classList.remove('yr-shot'));
+  }
+  $('yPng').addEventListener('click', (ev) => {
+    if (!YD) return;
+    const b = ev.currentTarget; busy(b, true);
+    snapYear().then((cv) => download(cv.toDataURL('image/png'), yStamp() + '.png')).catch((e) => toast(e.message)).finally(() => busy(b, false));
+  });
+  $('yPdf').addEventListener('click', (ev) => {
+    if (!YD) return;
+    const b = ev.currentTarget; busy(b, true);
+    Promise.all([snapYear(), loadScript(LIB.pdf)]).then(([cv]) => {
+      const pdf = new window.jspdf.jsPDF({ orientation: 'l', unit: 'mm', format: 'a4' });
+      const W = 277, H = 190, pageH = Math.floor(cv.width * (H / W));
+      for (let y = 0, page = 0; y < cv.height; y += pageH, page++) {
+        const part = document.createElement('canvas');
+        part.width = cv.width; part.height = Math.min(pageH, cv.height - y);
+        part.getContext('2d').drawImage(cv, 0, y, cv.width, part.height, 0, 0, cv.width, part.height);
+        if (page) pdf.addPage();
+        pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', 10, 10, W, W * part.height / cv.width);
+      }
+      pdf.save(yStamp() + '.pdf');
+    }).catch((e) => toast(e.message)).finally(() => busy(b, false));
+  });
+  $('yCsv').addEventListener('click', () => {
+    if (!YD) return;
+    const q = (s) => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"', isBal = YT === 'close';
+    const rows = [['รายการ', 'หน่วย'].concat(MON, [isBal ? 'ล่าสุด' : 'รวมทั้งปี'])].concat(yearTable().map((r) => [r.name, r.unit].concat(r.v.map((x) => (x == null ? '' : x)), [r.total == null ? '' : r.total])));
+    const blob = new Blob(['﻿' + rows.map((r) => r.map(q).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    download(url, yStamp() + '.csv');
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
   });
 
   // ---------- สต็อก

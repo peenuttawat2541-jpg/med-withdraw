@@ -6,7 +6,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/app.css?v=843b61b041">
+<link rel="stylesheet" href="assets/app.css?v=57878ff293">
 
 <meta name="theme-color" content="#0a64c8">
 <title>ระบบเบิกยาและเวชภัณฑ์</title>
@@ -192,6 +192,7 @@
   <div class="admin-body">
     <nav class="nav" id="aTabs" aria-label="เมนูผู้ดูแล">
       <button data-tab="dash" class="on"><svg class="ic"><use href="#i-chart"/></svg>ภาพรวม</button>
+      <button data-tab="year" data-need="getYearData"><svg class="ic"><use href="#i-calendar"/></svg>สรุปรายปี</button>
       <button data-tab="stock"><svg class="ic"><use href="#i-package"/></svg>สต็อก</button>
       <button data-tab="reqs"><svg class="ic"><use href="#i-file"/></svg>ใบเบิก</button>
       <button data-tab="master" data-need="saveMaster"><svg class="ic"><use href="#i-users"/></svg>ข้อมูลหลัก</button>
@@ -236,6 +237,28 @@
           <section class="panel chart" id="deptCard"><h3><svg class="ic"><use href="#i-building"/></svg>แยกตามหน่วยงาน</h3><div class="donut"><div class="donut-cv"><canvas id="cDept"></canvas><div class="donut-c" id="deptTotal"></div></div><div class="donut-lg" id="deptLegend"></div></div></section>
         </div>
         <p class="muted" id="dashUpdated"></p>
+      </div>
+    </main>
+
+    <!-- สรุปรายปี -->
+    <main class="page" id="tYear" hidden>
+      <div class="page-hd">
+        <div><h1>สรุปรายปี</h1><p>ความเคลื่อนไหวของแต่ละรายการ ม.ค.–ธ.ค.</p></div>
+        <div class="exp">
+          <button class="btn sm" id="yPng"><svg class="ic sm"><use href="#i-image"/></svg>รูปภาพ</button>
+          <button class="btn sm" id="yPdf"><svg class="ic sm"><use href="#i-file"/></svg>PDF</button>
+          <button class="btn sm" id="yCsv"><svg class="ic sm"><use href="#i-table"/></svg>Excel</button>
+        </div>
+      </div>
+      <div class="tool">
+        <select class="in" id="yYear" aria-label="ปี"></select>
+        <select class="in" id="yType" aria-label="ประเภท"></select>
+        <div class="field-ic"><svg class="ic"><use href="#i-search"/></svg><input class="in" id="yq" type="search" placeholder="ค้นหารายการ"></div>
+      </div>
+      <div id="yBody">
+        <div class="print-only" id="yPrintHead"></div>
+        <div class="panel tablewrap yr-wrap"><table class="t yr"><thead id="yHead"></thead><tbody id="yRows"></tbody><tfoot id="yFoot"></tfoot></table></div>
+        <p class="muted" id="yNote"></p>
       </div>
     </main>
 
@@ -416,6 +439,6 @@
 <datalist id="itemList"></datalist>
 
 <script src="config.js?v=856f2f2cb3"></script>
-<script src="assets/app.js?v=6517e65083"></script>
+<script src="assets/app.js?v=a292bddcb1"></script>
 </body>
 </html>

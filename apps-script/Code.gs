@@ -75,7 +75,7 @@ const ROLES = { admin: 'ผู้ดูแลระบบ', viewer: 'ดู Dash
 // action → role ที่ทำได้
 const PERMS = {
   getAdminData: ['admin', 'viewer'],
-  getDashData: ['admin', 'viewer'],
+  getDashData: ['admin', 'viewer'], getYearData: ['admin', 'viewer'],
   saveItem: ['admin'], saveMaster: ['admin'], bulkEmployees: ['admin'],
   receiveStock: ['admin'], adjustStock: ['admin'], cancelRequest: ['admin'],
   saveOrder: ['admin'], closeOrder: ['admin'], monthReport: ['admin'],
@@ -498,6 +498,26 @@ function yearGrid_(items, moves, year, lastMonth, onlyLoc) {
   });
 }
 
+// สรุปรายปีบนหน้าเว็บ: ความเคลื่อนไหวทีละเดือน ม.ค.–ธ.ค. (สูตรเดียวกับ monthSummary_ ตัวเลขจึงตรงกับแท็บ "สรุป ปปปป-ดด")
+// → [{id, name, unit, min, m:[12 × {in, out, used, adj, xfer, close} หรือ null]}] · null = เดือนที่ยังไม่ถึง / ก่อนรายการนั้นมีข้อมูลครั้งแรก
+function yearMoves_(items, moves, year, lastMonth) {
+  const y = String(year), first = {}, rows = {}, list = [];
+  (moves || []).forEach((m) => {
+    if (m.type === CFG.HISTORY_MOVE) return;
+    const d = String(m.at).slice(0, 7);
+    if (!first[m.itemId] || d < first[m.itemId]) first[m.itemId] = d;
+  });
+  for (let k = 1; k <= Math.min(12, lastMonth); k++) {
+    const ym = y + '-' + String(k).padStart(2, '0');
+    monthSummary_(items, moves, ym, []).forEach((r) => {
+      if (!rows[r.id]) { rows[r.id] = { id: r.id, name: r.name, unit: r.unit, min: r.min, m: new Array(12).fill(null) }; list.push(rows[r.id]); }
+      if (!first[r.id] || first[r.id] > ym) return;
+      rows[r.id].m[k - 1] = { in: r.in, out: r.out, used: r.used, adj: r.adj, xfer: r.xfer, close: r.close };
+    });
+  }
+  return list;
+}
+
 // ข้อความ LINE สรุปเดือน · st = { reqs, outQty, receipts, inQty, low:[ชื่อ] }
 function formatMonthMsg_(ym, st, sheetName, app) {
   const out = ['📊 สรุป' + app.ITEM_NOUN + ' เดือน' + CFG.MONTHS[Number(ym.slice(5, 7)) - 1] + ' ' + (Number(ym.slice(0, 4)) + 543),
@@ -868,7 +888,13 @@ function cacheClear_(key) {
   for (let i = 0; i < n; i++) keys.push(key + '_' + i);
   c.removeAll(keys);
 }
-function clearCaches_() { cacheClear_('cat_v1'); cacheClear_('dash_v2'); MEMO_ = {}; }
+function clearCaches_() {
+  cacheClear_('cat_v1'); cacheClear_('dash_v2');
+  // สรุปรายปี: ล้างย้อนหลัง 6 ปี (นำเข้า/ข้อมูลทดสอบเขียนย้อนหลังได้)
+  const y = Number(today_().slice(0, 4));
+  for (let i = 0; i < 6; i++) cacheClear_('year_v1_' + (y - i));
+  MEMO_ = {};
+}
 
 function log_(by, action, ref, detail) {
   appendRows_('log', [{ at: now_(), by: by, action: action, ref: ref || '', detail: detail ? JSON.stringify(detail).slice(0, 1000) : '' }]);
@@ -1118,6 +1144,22 @@ function getDashData(token) {
     items: items, central: central, updated: now_(),
   };
   cachePut_('dash_v2', JSON.stringify(out));
+  return out;
+}
+
+// สรุปรายปี (แท็บ "สรุปรายปี") · year = ค.ศ. ว่าง = ปีนี้ → {years:[ค.ศ. ใหม่→เก่า], year, rows}
+function getYearData(token, year) {
+  auth_(token, 'getYearData');
+  const cur = today_(), y = /^\d{4}$/.test(String(year || '')) ? String(year) : cur.slice(0, 4);
+  const key = 'year_v1_' + y, hit = cacheGet_(key);
+  if (hit) return JSON.parse(hit);
+  const moves = readTable_('moves'), ys = {};
+  ys[cur.slice(0, 4)] = true;
+  moves.forEach((m) => { if (m.type !== CFG.HISTORY_MOVE && /^\d{4}/.test(String(m.at))) ys[String(m.at).slice(0, 4)] = true; });
+  const last = y < cur.slice(0, 4) ? 12 : y > cur.slice(0, 4) ? 0 : Number(cur.slice(5, 7));
+  const out = { years: Object.keys(ys).sort().reverse(), year: y, last: last,
+    rows: yearMoves_(readTable_('items').slice().sort(bySort_), moves, y, last), updated: now_() };
+  cachePut_(key, JSON.stringify(out));
   return out;
 }
 
@@ -1816,6 +1858,214 @@ function resetAllData() {
   return msg;
 }
 
+// ---- ข้อมูลทดสอบสำหรับพรีเซนต์ (รันจากตัวแก้ไข Apps Script เท่านั้น · ไม่อยู่ใน API_)
+// seedDemo: ใส่ยาทดสอบ + ใบเบิก/รับเข้า/เติมตู้/ตรวจนับ ย้อนหลัง 30 วัน · ผู้เบิก = พนักงานจริงที่ใช้งานอยู่ · ไม่ส่ง LINE
+// clearDemo: ลบเฉพาะแถวที่รหัสขึ้นต้น DEMO- (รัน 2 ครั้งภายใน 10 นาที) · พนักงาน/หน่วยงาน/ยาจริงไม่ถูกแตะ
+const DEMO_ = 'DEMO-';
+const isDemo_ = (v) => String(v || '').indexOf(DEMO_) === 0;
+function demoActive_() { return readTable_('items').some((i) => isDemo_(i.id)); }
+
+function seedDemo() {
+  ownerOnly_();
+  const msg = withLock_(() => {
+    if (demoActive_()) throw new Error('มีข้อมูลทดสอบอยู่แล้ว — รัน clearDemo ก่อนถ้าต้องการใส่ใหม่');
+    const emps = readTable_('employees').filter((e) => e.active !== false && e.type !== 'จุดกลาง');
+    if (!emps.length) throw new Error('ยังไม่มีพนักงาน — วางรายชื่อพนักงานก่อน');
+    const groups = readTable_('groups').slice().sort(bySort_);
+    const reasons = readTable_('reasons');
+    const locs = readTable_('locations').slice().sort(bySort_);
+    const mloc = mainLoc_(), subs = locs.filter((l) => !l.main && l.active !== false);
+    const prevCount = JSON.stringify(locs.map((l) => [l.id, l.lastCount || '']));
+    const deptOf = {};
+    readTable_('depts').forEach((d) => { deptOf[d.id] = d; });
+    const tz = tz_(), DAY = 86400000, nowS = now_();
+    const dayS = (k) => Utilities.formatDate(new Date(Date.now() - (29 - k) * DAY), tz, 'yyyy-MM-dd');
+    const plus = (n) => Utilities.formatDate(new Date(Date.now() + n * DAY), tz, 'yyyy-MM-dd');
+    let seed = 20261216;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const pick = (a) => a[Math.floor(rnd() * a.length)];
+    const pad = (n, w) => String(n).padStart(w, '0');
+
+    // [ชื่อ, หน่วย, กลุ่ม(ลำดับ), ยอดยกมา, ขั้นต่ำ, สั่งเติม, เบิกสูงสุด/ครั้ง, หมดอายุอีกกี่วัน]
+    const spec = [
+      ['ยาพาราเซตามอล 500 มก.', 'เม็ด', 0, 600, 100, 500, 10, 400], ['ยาแก้แพ้ คลอร์เฟนิรามีน', 'เม็ด', 0, 300, 50, 200, 10, 300],
+      ['ยาลดกรดในกระเพาะอาหาร', 'เม็ด', 0, 200, 40, 200, 10, 250], ['ยาแก้ท้องเสีย', 'เม็ด', 0, 150, 30, 100, 10, 200],
+      ['ผงเกลือแร่ ORS', 'ซอง', 0, 80, 20, 50, 5, 40], ['ยาธาตุน้ำแดง', 'ขวด', 0, 24, 6, 12, 1, 365],
+      ['ยาแก้ไอน้ำดำ', 'ขวด', 0, 14, 6, 12, 1, 300], ['ยาอมแก้เจ็บคอ', 'เม็ด', 0, 200, 40, 100, 6, 280],
+      ['ยาป้ายแผลในปาก', 'หลอด', 1, 20, 5, 10, 1, 330], ['ครีมแก้ผดผื่นคัน', 'หลอด', 1, 20, 5, 10, 1, 20],
+      ['ยานวดคลายกล้ามเนื้อ', 'หลอด', 1, 24, 5, 10, 1, 360], ['น้ำยาล้างตา', 'ขวด', 1, 15, 4, 10, 1, 240],
+      ['แอลกอฮอล์ 70%', 'ขวด', 1, 20, 5, 10, 1, 500], ['พลาสเตอร์ปิดแผล', 'ชิ้น', 2, 500, 100, 300, 10, ''],
+      ['ชุดทำแผล', 'ชุด', 2, 18, 10, 20, 2, ''], ['ผ้าก๊อซ', 'ห่อ', 2, 60, 15, 30, 2, ''],
+      ['ชุดตรวจ ATK', 'ชุด', 3, 100, 20, 50, 2, 180], ['ชุดตรวจสารเสพติด', 'ชุด', 3, 40, 10, 20, 1, 150],
+      ['หน้ากากอนามัย', 'ชิ้น', 4, 1000, 200, 500, 10, ''],
+    ];
+    const keepLow = { 6: true, 14: true };   // ไม่รับเข้ารอบ 2 → การ์ดเตือนสต็อกต่ำมีข้อมูล
+    const at0 = dayS(0) + ' 08:00:00';
+    const items = spec.map((s, i) => ({
+      id: DEMO_ + 'I' + pad(i + 1, 2), code: 'T' + (i + 1), name: s[0], detail: '', groupId: (groups[s[2]] || groups[0] || {}).id || '', unit: s[1],
+      stock: s[3], min: s[4], reorder: s[5], maxPer: s[6], exp: s[7] === '' ? '' : plus(s[7]), location: '', image: '',
+      sort: 900 + i, active: true, note: 'ข้อมูลทดสอบ', createdAt: at0, updatedAt: at0,
+    }));
+    const moves = [], reqs = [], lines = [], receipts = [], locRows = [];
+    let mv = 0;
+    const move = (at, it, type, qty, before, after, ref, loc, extra) => moves.push(Object.assign({ id: DEMO_ + 'MV-' + pad(++mv, 6), at: at, itemId: it.id, type: type, qty: qty, before: before, after: after, ref: ref, by: 'ข้อมูลทดสอบ', loc: loc }, extra || {}));
+    items.forEach((it) => move(at0, it, 'ยอดยกมา', it.stock, 0, it.stock, '', ''));
+
+    // ตู้ย่อย: ยาที่มีในตู้ + ระดับเติม
+    const subSets = [[0, 1, 3, 13, 12, 4], [0, 13, 4, 18, 7], [0, 1, 6, 13, 10], [0, 13, 14, 12, 4, 18]];
+    const sub = {};   // locId|itemIdx → แถว
+    subs.forEach((l, k) => subSets[k % subSets.length].forEach((ix) => {
+      const it = items[ix], par = it.unit === 'เม็ด' || it.unit === 'ชิ้น' ? 20 : 3;
+      const r = { id: l.id + ':' + it.id, locId: l.id, itemId: it.id, itemName: it.name, stock: 0, par: par, active: true, updatedAt: at0 };
+      locRows.push(r); sub[l.id + '|' + ix] = r;
+    }));
+    const subSum = (ix) => locRows.filter((r) => r.itemId === items[ix].id).reduce((s, r) => s + r.stock, 0);
+    const mainOf = (ix) => items[ix].stock - subSum(ix);
+    let tf = 0, ct = 0, rc = 0;
+    const refill = (at) => subs.forEach((l) => {
+      const ref = DEMO_ + 'TF-' + pad(++tf, 2);
+      locRows.filter((r) => r.locId === l.id).forEach((r) => {
+        const ix = items.findIndex((i) => i.id === r.itemId), q = Math.min(r.par - r.stock, mainOf(ix));
+        if (q <= 0) return;
+        const mb = mainOf(ix);
+        move(at, items[ix], 'โอนออก', -q, mb, mb - q, ref, mloc.id);
+        move(at, items[ix], 'โอนเข้า', q, r.stock, r.stock + q, ref, l.id);
+        r.stock += q; r.updatedAt = at;
+      });
+    });
+    const count = (at) => subs.forEach((l) => {
+      const ref = DEMO_ + 'CT-' + pad(++ct, 2);
+      locRows.filter((r) => r.locId === l.id).forEach((r) => {
+        const used = Math.floor(r.stock * (0.2 + rnd() * 0.6));
+        if (!used) return;
+        const it = items.find((i) => i.id === r.itemId);
+        move(at, it, 'ใช้จากตู้', -used, r.stock, r.stock - used, ref, l.id, { reason: 'ตรวจนับ' });
+        r.stock -= used; it.stock -= used; r.updatedAt = at;
+      });
+      l.lastCount = at;
+    });
+    const receive = (k, at, skip) => {
+      const want = items.map((it, ix) => ix).filter((ix) => !skip[ix] && mainOf(ix) < items[ix].min * 2);
+      if (!want.length) return;
+      const ref = DEMO_ + 'RC-' + pad(++rc, 2);
+      receipts.push({ id: ref, date: dayS(k), by: 'ข้อมูลทดสอบ', supplier: 'ร้านยาทดสอบ', docNo: 'TEST-' + rc, note: 'ข้อมูลทดสอบ', createdAt: at, orderId: '' });
+      want.forEach((ix) => { const it = items[ix], b = it.stock; it.stock += it.reorder; move(at, it, 'รับเข้า', it.reorder, b, it.stock, ref, mloc.id); });
+    };
+    refill(dayS(0) + ' 09:00:00');
+
+    // อาการ → ยา (ตามชื่ออาการตั้งต้นของระบบ) + น้ำหนัก
+    const R = {}; reasons.forEach((r) => { R[r.name] = r; });
+    const rmap = [
+      [0, [0], 20], [1, [3, 2, 4, 5], 12], [2, [6, 7, 0], 14], [3, [1, 9], 8], [4, [8], 4], [5, [13, 14, 12, 15], 12],
+      [6, [10, 0], 9], [7, [11], 3], [8, [16], 5], [9, [17], 2], [11, [18], 3],
+    ].map((x) => ({ reason: R[APP.DEFAULT_REASONS[x[0]][0]], items: x[1], w: x[2] })).filter((x) => x.reason && x.reason.active !== false);
+    if (!rmap.length) throw new Error('ไม่พบอาการ/สาเหตุตั้งต้นของระบบ');
+    const wsum = rmap.reduce((s, x) => s + x.w, 0);
+    const pickReason = () => { let v = rnd() * wsum; for (let i = 0; i < rmap.length; i++) { v -= rmap[i].w; if (v <= 0) return rmap[i]; } return rmap[0]; };
+    const hours = [7, 8, 8, 8, 9, 9, 10, 10, 11, 12, 13, 13, 13, 14, 14, 15, 15, 16, 16, 17, 17, 17, 18];
+    const yymmSeq = {};
+    for (let k = 0; k < 30; k++) {
+      const d = dayS(k), wd = new Date(d + 'T12:00:00Z').getUTCDay();
+      if (k === 10) receive(k, d + ' 10:30:00', {});
+      if (k === 14) { count(d + ' 15:00:00'); refill(d + ' 15:30:00'); }
+      if (k === 22) receive(k, d + ' 10:30:00', keepLow);
+      if (k === 28) count(d + ' 15:00:00');
+      const n = wd === 0 || wd === 6 ? 2 + Math.floor(rnd() * 3) : 5 + Math.floor(rnd() * 4);
+      const times = [];
+      for (let j = 0; j < n; j++) times.push(pad(pick(hours), 2) + ':' + pad(Math.floor(rnd() * 60), 2) + ':' + pad(Math.floor(rnd() * 60), 2));
+      times.sort().forEach((t) => {
+        const at = d + ' ' + t;
+        if (at > nowS) return;
+        const emp = emps[Math.floor(Math.pow(rnd(), 1.7) * emps.length)];
+        const rs = pickReason(), ls = [];
+        rs.items.slice(0, 1 + Math.floor(rnd() * Math.min(2, rs.items.length))).forEach((ix) => {
+          const it = items[ix], q = Math.max(1, Math.min(it.maxPer || 1, it.unit === 'เม็ด' ? pick([2, 4, 6, 10]) : it.unit === 'ชิ้น' ? pick([1, 2, 5]) : 1));
+          if (mainOf(ix) >= q && !ls.some((x) => x.ix === ix)) ls.push({ ix: ix, q: q });
+        });
+        if (!ls.length) return;
+        const yymm = d.slice(2, 4) + d.slice(5, 7);
+        yymmSeq[yymm] = (yymmSeq[yymm] || 0) + 1;
+        const id = DEMO_ + yymm + '-' + pad(yymmSeq[yymm], 4), dp = deptOf[emp.deptId];
+        reqs.push({ id: id, at: at, empId: emp.id, empName: fullName_(emp), deptId: dp ? dp.id : '', deptName: dp ? dp.short : '',
+          reasonId: rs.reason.id, reasonName: rs.reason.name, note: rs.reason.needNote ? 'ขอหน้ากากอนามัย' : '', ack: false,
+          lineCount: ls.length, totalQty: ls.reduce((s, x) => s + x.q, 0), status: CFG.STATUS_OK, channel: CFG.CHANNEL_APP, device: 'DEMO', lineSent: true });
+        ls.forEach((x, i) => {
+          const it = items[x.ix], b = it.stock;
+          it.stock -= x.q;
+          lines.push({ id: id + '-' + (i + 1), reqId: id, date: d, empId: emp.id, deptId: dp ? dp.id : '', reasonId: rs.reason.id, itemId: it.id, itemName: it.name, unit: it.unit, qty: x.q, status: CFG.STATUS_OK });
+          move(at, it, 'เบิก', -x.q, b, it.stock, id, mloc.id);
+        });
+      });
+    }
+    moves.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+    const p = PropertiesService.getScriptProperties();
+    p.setProperty('DEMO_LASTCOUNT', prevCount);
+    appendRows_('items', items);
+    appendRows_('locStock', locRows);
+    appendRows_('receipts', receipts);
+    appendRows_('requests', reqs);
+    appendRows_('lines', lines);
+    appendRows_('moves', moves);
+    updateRows_('locations', subs);
+    log_('เจ้าของระบบ', 'ใส่ข้อมูลทดสอบ', 'DEMO', { items: items.length, requests: reqs.length, moves: moves.length });
+    clearCaches_();
+    return 'ใส่ข้อมูลทดสอบแล้ว (' + dayS(0) + ' ถึง ' + dayS(29) + '): ยา ' + items.length + ' รายการ · ใบเบิก ' + reqs.length + ' ใบ · รายการเบิก ' + lines.length +
+      ' · รับเข้า ' + receipts.length + ' ครั้ง · ความเคลื่อนไหว ' + moves.length + ' แถว · ผู้เบิก ' + Object.keys(reqs.reduce((o, r) => { o[r.empId] = 1; return o; }, {})).length + ' คน' +
+      '\nไม่ส่ง LINE · ลบด้วย clearDemo ก่อนใช้งานจริง (ก่อน 31 ของเดือน ระบบจะงดสรุปเดือนอัตโนมัติถ้ายังมีข้อมูลทดสอบ)';
+  });
+  Logger.log(msg);
+  return msg;
+}
+
+// ลบแถวที่ตรงเงื่อนไข (จากล่างขึ้นบน รวมแถวติดกันเป็นช่วงเดียว)
+function deleteWhere_(key, pred) {
+  const rows = readTable_(key).filter(pred).map((r) => r._row).sort((a, b) => b - a);
+  const sh = tsheet_(key);
+  let i = 0;
+  while (i < rows.length) {
+    let j = i;
+    while (j + 1 < rows.length && rows[j + 1] === rows[j] - 1) j++;
+    sh.deleteRows(rows[j], rows[i] - rows[j] + 1);
+    i = j + 1;
+  }
+  delete MEMO_[key];
+  return rows.length;
+}
+
+function clearDemo() {
+  ownerOnly_();
+  const p = PropertiesService.getScriptProperties();
+  const plan = {
+    items: (r) => isDemo_(r.id), locStock: (r) => isDemo_(r.itemId), receipts: (r) => isDemo_(r.id), requests: (r) => isDemo_(r.id),
+    lines: (r) => isDemo_(r.reqId) || isDemo_(r.itemId), moves: (r) => isDemo_(r.id) || isDemo_(r.itemId) || isDemo_(r.ref),
+  };
+  const counts = Object.keys(plan).map((k) => T[k].sheet + ' ' + readTable_(k).filter(plan[k]).length + ' แถว');
+  const armed = Number(p.getProperty('DEMO_ARMED') || 0);
+  if (!armed || Date.now() - armed > 10 * 60 * 1000) {
+    p.setProperty('DEMO_ARMED', String(Date.now()));
+    const m = 'ยังไม่ได้ลบ — จะลบข้อมูลทดสอบ: ' + counts.join(' · ') + '\nพนักงาน/หน่วยงาน/ยาจริงไม่ถูกแตะ · ถ้าแน่ใจ ให้รัน clearDemo อีกครั้งภายใน 10 นาที';
+    Logger.log(m);
+    return m;
+  }
+  p.deleteProperty('DEMO_ARMED');
+  const m = withLock_(() => {
+    const n = Object.keys(plan).map((k) => T[k].sheet + ' ' + deleteWhere_(k, plan[k]) + ' แถว');
+    const prev = JSON.parse(p.getProperty('DEMO_LASTCOUNT') || '[]'), want = {};
+    prev.forEach((x) => { want[x[0]] = x[1]; });
+    const L = readTable_('locations').filter((l) => Object.prototype.hasOwnProperty.call(want, l.id));
+    L.forEach((l) => { l.lastCount = want[l.id]; });
+    if (L.length) updateRows_('locations', L);
+    p.deleteProperty('DEMO_LASTCOUNT');
+    const tabs = ss_().getSheets().map((sh) => sh.getName()).filter(isReportTab_);
+    tabs.forEach((t) => ss_().deleteSheet(ss_().getSheetByName(t)));
+    log_('เจ้าของระบบ', 'ลบข้อมูลทดสอบ', 'DEMO', { rows: n, tabs: tabs.length });
+    clearCaches_();
+    return 'ลบข้อมูลทดสอบแล้ว — ' + n.join(' · ') + (tabs.length ? ' · แท็บรายงาน ' + tabs.length + ' แท็บ (สร้างใหม่ได้จากหน้าผู้ดูแล)' : '');
+  });
+  Logger.log(m);
+  return m;
+}
+
 // ติดตั้งตัวตั้งเวลา: ส่ง LINE ที่ค้างทุก 10 นาที (โหมดแจ้งทันที) + สรุปการเบิกรายวัน (โหมดรายวัน) + สรุปสต็อกทุกวันจันทร์ 08:00 + สรุปเดือนทุกคืน ~23:30 (ทำงานเฉพาะวันสุดท้ายของเดือน)
 function installTriggers() {
   ownerOnly_();
@@ -1850,7 +2100,7 @@ function cronRetryLine(e) {
 
 function cronWeekly(e) {
   if (!fromTrigger_(e)) return '';
-  const msg = formatWeeklyMsg_(stockAlerts_(readTable_('items'), today_(), APP.EXPIRY_WARN_DAYS), APP);
+  const msg = formatWeeklyMsg_(stockAlerts_(readTable_('items').filter((i) => !isDemo_(i.id)), today_(), APP.EXPIRY_WARN_DAYS), APP);   // ไม่แจ้งยาทดสอบ
   if (msg) sendLine_(msg);
   return msg;
 }
@@ -1886,6 +2136,7 @@ function cronMonthEnd(e) {
   const tomorrow = Utilities.formatDate(new Date(Date.now() + 86400000), tz_(), 'yyyy-MM-dd');
   if (tomorrow.slice(8) !== '01') return '';
   const ym = today_().slice(0, 7);
+  if (demoActive_()) { log_('ระบบ', 'งดสรุปเดือนอัตโนมัติ (ยังมีข้อมูลทดสอบ)', ym, {}); return ''; }
   const r = withLock_(() => writeMonthReport_(ym));
   log_('ระบบ', 'สร้างสรุปเดือน (อัตโนมัติ)', ym, { sheet: r.sheet });
   const msg = formatMonthMsg_(ym, r.stats, r.sheet, APP);
@@ -1920,7 +2171,7 @@ function sharedClientCode_() {
 const API_ = {
   getCatalog: getCatalog, submitRequest: submitRequest,
   adminLogin: adminLogin, adminLogout: adminLogout, changePin: changePin,
-  getAdminData: getAdminData, getDashData: getDashData, saveItem: saveItem, saveMaster: saveMaster, bulkEmployees: bulkEmployees,
+  getAdminData: getAdminData, getDashData: getDashData, getYearData: getYearData, saveItem: saveItem, saveMaster: saveMaster, bulkEmployees: bulkEmployees,
   receiveStock: receiveStock, adjustStock: adjustStock, cancelRequest: cancelRequest, listAdmins: listAdmins, saveAdmin: saveAdmin,
   getSettings: getSettings, setPublicUrl: setPublicUrl, rotateSiteCode: rotateSiteCode, testLine: testLine, checkStock: checkStock,
   saveOrder: saveOrder, closeOrder: closeOrder, monthReport: monthReport,
