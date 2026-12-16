@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/app.css?v=d6e71e95d0">
+
+<meta name="theme-color" content="#0a64c8">
+<title>ระบบเบิกยาและเวชภัณฑ์</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="เบิกยา">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+</head>
+<body>
+<!-- ชุดไอคอน (เส้น 24px แบบ Lucide, ISC License) + โลโก้ · ใช้: <svg class="ic"><use href="#i-ชื่อ"/></svg> · โลโก้: <svg class="brandmark"><use href="#logo"/></svg> -->
+<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+  <symbol id="logo" viewBox="-2.954 0 229.774 300"><path d="m138.174 0c-13.306 32.101-20.926 51.298-18.378 78.63 2.699 29.156 22.561 52.539 40.746 72.073 14.651 15.76 23.527 25.709 27.607 43.822 2.818 12.521 6.07 39.113-12.77 64.646-22.53 30.553-58.925 31.637-58.925 31.637v9.192s43.354-1.716 72.872-28.516c20.385-18.516 27.621-34.64 32.957-59.570 4.537-21.199-.896-51.403-14.129-74.615-7.415-13.026-15.576-23.895-23.359-32.954-15.384-17.926-26.424-29.876-36.195-44.176-9.068-13.233-14.693-24.444-14.693-36.058 0-11.211 4.537-23.155 4.537-23.155zm-52.488 0c13.3 32.101 20.914 51.298 18.366 78.63-2.705 29.156-22.543 52.539-40.746 72.073-14.663 15.76-23.521 25.709-27.607 43.822-2.813 12.521-6.059 39.113 12.764 64.646 22.555 30.553 58.937 31.637 58.937 31.637v9.192s-43.359-1.716-72.872-28.516c-20.396-18.516-27.621-34.64-32.957-59.570-4.525-21.199.907-51.403 14.123-74.615 7.434-13.026 15.582-23.895 23.341-32.954 15.425-17.927 26.435-29.877 36.224-44.177 9.056-13.233 14.681-24.444 14.681-36.058 0-11.211-4.52-23.155-4.52-23.155z" fill="#00aeef"/><path d="m126.095 120.051c6.334 10.375 22.361 29.994 35.354 42.470 13.341 12.818 21.526 30.964 21.526 50.947 0 39.225-31.809 71.045-71.040 71.045-39.255 0-71.069-31.821-71.069-71.045 0-19.625 7.969-37.386 20.823-50.241 6.226-6.244 25.156-25.778 35.812-43.176 11.412-18.504 14.435-34.733 14.435-34.733s2.842 16.187 14.159 34.733" fill="#1b1464"/><path d="m169.989 213.468c0 32.067-25.986 58.062-58.060 58.062-32.079 0-58.059-25.995-58.059-58.062 0-32.062 25.979-58.062 58.059-58.062 32.074 0 58.060 26 58.060 58.062" fill="#ed1d24"/></symbol>
+
+  <!-- กลุ่มสินค้า -->
+  <symbol id="i-pill" viewBox="0 0 24 24"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></symbol>
+  <symbol id="i-droplet" viewBox="0 0 24 24"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></symbol>
+  <symbol id="i-bandage" viewBox="0 0 24 24"><path d="M10 10.01h.01"/><path d="M10 14.01h.01"/><path d="M14 10.01h.01"/><path d="M14 14.01h.01"/><path d="M18 6v12"/><path d="M6 6v12"/><rect x="2" y="6" width="20" height="12" rx="2"/></symbol>
+  <symbol id="i-test-tube" viewBox="0 0 24 24"><path d="M14.5 2v17.5c0 1.4-1.1 2.5-2.5 2.5s-2.5-1.1-2.5-2.5V2"/><path d="M8.5 2h7"/><path d="M14.5 16h-5"/></symbol>
+  <symbol id="i-thermometer" viewBox="0 0 24 24"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></symbol>
+  <symbol id="i-cross" viewBox="0 0 24 24"><path d="M11 2a2 2 0 0 0-2 2v5H4a2 2 0 0 0-2 2v2c0 1.1.9 2 2 2h5v5c0 1.1.9 2 2 2h2a2 2 0 0 0 2-2v-5h5a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2h-5V4a2 2 0 0 0-2-2h-2z"/></symbol>
+  <symbol id="i-package" viewBox="0 0 24 24"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="m7.5 4.27 9 5.15"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+  <symbol id="i-hard-hat" viewBox="0 0 24 24"><path d="M10 10V5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5"/><path d="M14 6a6 6 0 0 1 6 6v3"/><path d="M4 15v-3a6 6 0 0 1 6-6"/><rect x="2" y="15" width="20" height="4" rx="1"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></symbol>
+  <symbol id="i-glasses" viewBox="0 0 24 24"><circle cx="6" cy="15" r="4"/><circle cx="18" cy="15" r="4"/><path d="M14 15a2 2 0 0 0-2-1 2 2 0 0 0-2 1"/><path d="M2.5 13 5 7c.7-1.3 1.4-2 3-2"/><path d="M21.5 13 19 7c-.7-1.3-1.5-2-3-2"/></symbol>
+  <symbol id="i-ear" viewBox="0 0 24 24"><path d="M6 8.5a6.5 6.5 0 1 1 13 0c0 6-6 6-6 10a3.5 3.5 0 1 1-7 0"/><path d="M15 8.5a2.5 2.5 0 0 0-5 0v1a2 2 0 1 1 0 4"/></symbol>
+  <symbol id="i-footprints" viewBox="0 0 24 24"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.630 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4"/><path d="M4 13h4"/></symbol>
+
+  <!-- การทำงาน -->
+  <symbol id="i-user" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+  <symbol id="i-log-out" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="i-trending-down" viewBox="0 0 24 24"><path d="M16 17h6v-6"/><path d="m22 17-8.5-8.5-5 5L2 7"/></symbol>
+  <symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></symbol>
+  <symbol id="i-message" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/></symbol>
+  <symbol id="i-receive" viewBox="0 0 24 24"><path d="M16 16h6"/><path d="M19 13v6"/><path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/><path d="m7.5 4.27 9 5.15"/><path d="M3.29 7 12 12l8.71-5"/><path d="M12 22V12"/></symbol>
+  <symbol id="i-smartphone" viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></symbol>
+  <symbol id="i-building" viewBox="0 0 24 24"><rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/></symbol>
+  <symbol id="i-stethoscope" viewBox="0 0 24 24"><path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></symbol>
+  <symbol id="i-backspace" viewBox="0 0 24 24"><path d="M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/><path d="m12 9 6 6"/><path d="m18 9-6 6"/></symbol>
+  <symbol id="i-clipboard" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></symbol>
+  <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+  <symbol id="i-hourglass" viewBox="0 0 24 24"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></symbol>
+  <symbol id="i-lightbulb" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol>
+  <symbol id="i-split" viewBox="0 0 24 24"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/><path d="m15 9 6-6"/></symbol>
+</svg>
+
+
+<!-- ================================================================ โหลด -->
+<div id="vBoot"><div class="spin"></div><p class="muted" style="text-align:center">กำลังโหลด…</p></div>
+
+<!-- ================================================================ ยังไม่มีรหัสจุดเบิก -->
+<section id="vJoin" class="gate" hidden>
+  <div class="gate-box">
+    <svg class="brandmark" role="img" aria-label="โลโก้"><use href="#logo"/></svg>
+    <h1 class="app-name">ระบบเบิกยาและเวชภัณฑ์</h1>
+    <p>สแกน QR Code ที่ตู้ยาด้วยกล้องมือถือ หรือพิมพ์รหัส 6 ตัวที่อยู่ใต้ QR</p>
+    <form id="fJoin" class="panel">
+      <label class="f" style="margin:0"><span>รหัสจุดเบิก</span>
+        <input id="joinCode" class="in codein" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="ABC123"></label>
+      <div class="err" id="joinErr"></div>
+      <button class="btn primary block">เข้าใช้งาน</button>
+    </form>
+    <a href="#admin" class="gate-link"><svg class="ic sm"><use href="#i-lock"/></svg>สำหรับผู้ดูแล</a>
+  </div>
+</section>
+
+<!-- ================================================================ หน้าเบิก (พนักงาน) -->
+<div id="vStaff" class="shop" hidden>
+  <header class="top"><div class="wrap">
+    <svg class="brandmark" role="img" aria-label="โลโก้"><use href="#logo"/></svg>
+    <div class="name"><b class="app-name"></b><span>เลือกรายการที่ต้องการ แล้วยืนยันการเบิก</span></div>
+    <button class="btn sm" id="btnInstall" hidden><svg class="ic sm"><use href="#i-download"/></svg>ติดตั้งแอป</button>
+  </div></header>
+  <div class="wrap shop-grid">
+    <main class="shelf">
+      <div class="install" id="iosTip" hidden><svg class="ic"><use href="#i-smartphone"/></svg>
+        <span class="grow">ติดตั้งเป็นแอป: กด <b>แชร์</b> <svg class="ic sm"><use href="#i-share"/></svg> ใน Safari แล้วเลือก <b>เพิ่มไปยังหน้าจอโฮม</b></span>
+        <button class="btn ghost icon sm" id="iosTipX" aria-label="ปิด"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <button class="who" id="btnWho"></button>
+      <label class="f dept" id="deptWrap" hidden><span>หน่วยงาน *</span><select id="deptSel"></select></label>
+      <div class="find">
+        <div class="field-ic"><svg class="ic"><use href="#i-search"/></svg><input id="q" class="in" type="search" placeholder="ค้นหาชื่อยาหรือรหัสตู้" autocomplete="off"></div>
+        <div class="chips" id="groupChips"></div>
+      </div>
+      <div class="items" id="items"></div>
+      <div class="foot"><a href="#admin"><svg class="ic sm"><use href="#i-lock"/></svg>สำหรับผู้ดูแล</a></div>
+    </main>
+    <aside class="side-slip slip" aria-label="ใบเบิก">
+      <div class="slip-top"></div>
+      <div class="slip-hd"><div class="grow"><h2>ใบเบิก</h2><span class="muted" id="slipWho"></span></div><span class="count zero" id="slipCount">0</span></div>
+      <div class="perf"></div>
+      <div class="slip-body">
+        <ul class="lines" id="slipLines"></ul>
+        <button class="btn primary block" id="btnNext2" disabled style="margin-top:14px">ตรวจสอบและยืนยัน<svg class="ic"><use href="#i-chevron-right"/></svg></button>
+      </div>
+    </aside>
+  </div>
+  <div class="cartbar"><div class="wrap">
+    <span class="count zero" id="cartCount">0</span>
+    <div class="t"><b id="cartN">ยังไม่ได้เลือกรายการ</b><span id="cartQ">แตะ + ที่รายการที่ต้องการ</span></div>
+    <button class="btn primary" id="btnNext" disabled>ถัดไป<svg class="ic"><use href="#i-chevron-right"/></svg></button>
+  </div></div>
+</div>
+
+<!-- ================================================================ เบิกสำเร็จ -->
+<div id="vDone" hidden>
+  <header class="top"><div class="wrap">
+    <svg class="brandmark" role="img" aria-label="โลโก้"><use href="#logo"/></svg>
+    <div class="name"><b class="app-name"></b><span>บันทึกการเบิกแล้ว</span></div>
+  </div></header>
+  <main class="wrap done">
+    <div class="slip">
+      <div class="slip-top"></div>
+      <div class="slip-hd"><span class="ok-ic"><svg class="ic"><use href="#i-check"/></svg></span>
+        <div class="grow"><span class="done-ok">เบิกเรียบร้อย</span><div class="done-name" id="doneWho"></div></div></div>
+      <div class="perf"></div>
+      <div class="slip-body">
+        <ul class="lines done-lines" id="doneList"></ul>
+        <div class="done-meta"><span>เลขที่ใบเบิก <b id="doneId"></b></span><span id="doneAt"></span></div>
+        <div class="note" id="doneLine"></div>
+        <button class="btn primary block" id="btnAgain">เบิกรายการอื่น</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- ================================================================ PIN ผู้ดูแล -->
+<section id="vPin" class="gate" hidden>
+  <div class="gate-box">
+    <svg class="brandmark" role="img" aria-label="โลโก้"><use href="#logo"/></svg>
+    <h1>ผู้ดูแลระบบ</h1>
+    <p>ใส่ PIN 6 หลักเพื่อเข้าสู่หน้าจัดการ</p>
+    <div class="panel">
+      <div class="dots" id="dots"></div>
+      <div class="err" id="pinErr" style="text-align:center"></div>
+      <div class="keypad" id="keypad"></div>
+    </div>
+    <a class="gate-link" href="#" id="pinBack"><svg class="ic sm"><use href="#i-chevron-left"/></svg>กลับหน้าเบิก</a>
+  </div>
+</section>
+
+<!-- ================================================================ หน้าผู้ดูแล -->
+<div id="vAdmin" class="admin" hidden>
+  <header class="top"><div class="wrap">
+    <svg class="brandmark" role="img" aria-label="โลโก้"><use href="#logo"/></svg>
+    <div class="name"><b class="app-name"></b><span id="aWho"></span></div>
+    <button class="btn ghost icon" id="btnReload" title="โหลดข้อมูลใหม่" aria-label="โหลดข้อมูลใหม่"><svg class="ic"><use href="#i-refresh"/></svg></button>
+    <span class="sep"></span>
+    <button class="btn ghost" id="btnLogout"><svg class="ic"><use href="#i-log-out"/></svg><span class="hide-m">ออกจากระบบ</span></button>
+  </div></header>
+  <div class="admin-body">
+    <nav class="nav" id="aTabs" aria-label="เมนูผู้ดูแล">
+      <button data-tab="dash" class="on"><svg class="ic"><use href="#i-chart"/></svg>ภาพรวม</button>
+      <button data-tab="stock"><svg class="ic"><use href="#i-package"/></svg>สต็อก</button>
+      <button data-tab="reqs"><svg class="ic"><use href="#i-file"/></svg>ใบเบิก</button>
+      <button data-tab="master" data-need="saveMaster"><svg class="ic"><use href="#i-users"/></svg>ข้อมูลหลัก</button>
+      <button data-tab="set" data-need="getSettings"><svg class="ic"><use href="#i-settings"/></svg>ตั้งค่า</button>
+    </nav>
+
+    <div class="wrap">
+    <!-- ภาพรวม -->
+    <main class="page" id="tDash">
+      <div class="page-hd">
+        <div><h1>ภาพรวมการเบิก</h1><p id="dashRange"></p></div>
+        <div class="exp">
+          <button class="btn sm" id="expPng"><svg class="ic sm"><use href="#i-image"/></svg>รูปภาพ</button>
+          <button class="btn sm" id="expPdf"><svg class="ic sm"><use href="#i-file"/></svg>PDF</button>
+          <button class="btn sm" id="expCsv"><svg class="ic sm"><use href="#i-table"/></svg>Excel</button>
+        </div>
+      </div>
+      <div class="toolbar">
+        <div class="seg" id="preset"></div>
+        <div class="dates" id="customRange" hidden><input type="date" class="in" id="dFrom" aria-label="ตั้งแต่วันที่"><span class="muted">ถึง</span><input type="date" class="in" id="dTo" aria-label="ถึงวันที่"></div>
+        <div class="seg" id="gran"><button data-g="day">รายวัน</button><button data-g="month">รายเดือน</button><button data-g="year">รายปี</button></div>
+        <select class="in" id="fEmp" aria-label="กรองพนักงาน"></select>
+        <select class="in" id="fItem" aria-label="กรองรายการ"></select>
+      </div>
+      <div class="filters" id="fChips"></div>
+      <div id="dashBody">
+        <div class="print-only" id="dashPrintHead"></div>
+        <section class="brief" id="brief"></section>
+        <div class="kpis" id="kpis"></div>
+        <div class="charts">
+          <section class="panel chart wide">
+            <h3><svg class="ic"><use href="#i-activity"/></svg>แนวโน้มการเบิก <small id="trendNote"></small><span class="grow"></span>
+              <span class="seg sm" id="trendMetric"><button data-m="requests" class="on">ครั้ง</button><button data-m="qty">หน่วย</button></span></h3>
+            <div class="legend" id="trendLegend"></div>
+            <div class="cv"><canvas id="cTrend"></canvas></div>
+          </section>
+          <section class="panel chart wide"><h3><svg class="ic"><use href="#i-split"/></svg><span id="hFlow">อาการ → รายการที่ใช้</span> <small>จำนวนครั้ง · แตะเพื่อกรอง</small></h3><div class="flow" id="flow"></div></section>
+          <section class="panel chart"><h3><svg class="ic"><use href="#i-calendar"/></svg>ปฏิทินการเบิก</h3><div class="heat" id="heat"></div><p class="chart-note" id="heatNote"></p><div class="when"><div><span class="when-h">วันในสัปดาห์</span><div class="cols wk" id="wkBars"></div></div><div><span class="when-h">ช่วงเวลา</span><div class="cols hr" id="hrBars"></div></div></div></section>
+          <section class="panel chart"><h3><svg class="ic"><use href="#i-hourglass"/></svg>สต็อกจะหมดในอีกกี่วัน <small>จากการใช้ 30 วันล่าสุด</small></h3><div id="runway"></div></section>
+          <section class="panel chart wide" id="locCard" hidden><h3><svg class="ic"><use href="#i-layers"/></svg>สรุปแยกตามตู้ยา <small>ช่วงที่เลือก · แตะตู้เพื่อดูรายการทั้งหมด</small></h3><div class="ls" id="locSum"></div><p class="chart-note" id="locNote"></p></section>
+          <section class="panel chart"><h3><svg class="ic"><use href="#i-users"/></svg>ผู้เบิกบ่อยที่สุด <small>แตะชื่อเพื่อกรอง</small></h3><div class="rank" id="rankEmp"></div></section>
+          <section class="panel chart"><h3><svg class="ic"><use href="#i-pill"/></svg>รายการที่ถูกเบิกมากที่สุด</h3><div class="rank" id="rankItem"></div></section>
+          <section class="panel chart" id="deptCard"><h3><svg class="ic"><use href="#i-building"/></svg>แยกตามหน่วยงาน</h3><div class="donut"><div class="donut-cv"><canvas id="cDept"></canvas><div class="donut-c" id="deptTotal"></div></div><div class="donut-lg" id="deptLegend"></div></div></section>
+        </div>
+        <p class="muted" id="dashUpdated"></p>
+      </div>
+    </main>
+
+    <!-- สต็อก -->
+    <main class="page" id="tStock" hidden>
+      <div class="page-hd">
+        <div><h1>สต็อก</h1><p>ยอดคงเหลือ จุดสั่งซื้อ และวันหมดอายุของแต่ละรายการ</p></div>
+        <button class="btn" id="btnNewItem" data-need="saveItem"><svg class="ic"><use href="#i-plus"/></svg>เพิ่มรายการ</button>
+        <button class="btn" id="btnRecv" data-need="receiveStock"><svg class="ic"><use href="#i-receive"/></svg>รับของเข้า</button>
+        <button class="btn primary" id="btnOrder" data-need="saveOrder"><svg class="ic"><use href="#i-clipboard"/></svg>สร้างใบสั่ง</button>
+      </div>
+      <section class="panel ord-panel" id="ordPanel" hidden>
+        <div class="ord-hd"><h2><svg class="ic"><use href="#i-clipboard"/></svg>ใบสั่ง</h2><span class="muted" id="ordSum"></span><span class="grow"></span><button type="button" class="btn ghost sm" id="ordMore" hidden></button></div>
+        <div class="tablewrap"><table class="t"><thead><tr><th>เลขใบสั่ง</th><th class="hide-sm">วันที่สั่ง</th><th>รายการ</th><th>สถานะ</th></tr></thead><tbody id="ordRows"></tbody></table></div>
+      </section>
+      <section class="loc-bar" id="locBar" hidden>
+        <div class="seg loc-seg" id="locSeg" role="tablist" aria-label="เลือกจุดเก็บ"></div>
+        <div class="loc-info"><span id="locInfo"></span><span class="grow"></span>
+          <button type="button" class="btn sm" id="btnLocItems" data-need="saveLocItems"><svg class="ic sm"><use href="#i-settings"/></svg>ตั้งค่ายาในตู้</button>
+          <button type="button" class="btn sm" id="btnLocFill" data-need="transferStock"><svg class="ic sm"><use href="#i-split"/></svg>เติมตู้</button>
+          <button type="button" class="btn primary sm" id="btnLocCount" data-need="countStock"><svg class="ic sm"><use href="#i-clipboard"/></svg>ตรวจนับ</button>
+        </div>
+      </section>
+      <div class="tool">
+        <div class="field-ic"><svg class="ic"><use href="#i-search"/></svg><input class="in" id="sq" type="search" placeholder="ค้นหารายการ"></div>
+        <div class="seg" id="stockChips"></div>
+      </div>
+      <div class="panel tablewrap"><table class="t"><thead id="stockHead"></thead><tbody id="stockRows"></tbody></table></div>
+      <div class="row" style="margin-top:12px"><span class="grow"></span><button class="btn sm" id="btnMonth" data-need="monthReport"><svg class="ic sm"><use href="#i-table"/></svg>สรุปรายเดือน (Google Sheet)</button><button class="btn sm" id="btnCheck" data-need="checkStock"><svg class="ic sm"><use href="#i-shield-check"/></svg>ตรวจยอดกับประวัติความเคลื่อนไหว</button></div>
+    </main>
+
+    <!-- ใบเบิก -->
+    <main class="page" id="tReqs" hidden>
+      <div class="page-hd"><div><h1>ใบเบิก</h1><p>แตะใบเบิกเพื่อดูรายละเอียดหรือยกเลิก</p></div></div>
+      <div class="tool">
+        <div class="field-ic"><svg class="ic"><use href="#i-search"/></svg><input class="in" id="rq" type="search" placeholder="เลขใบเบิก ชื่อ สาเหตุ หรือรายการ"></div>
+        <select class="in" id="rStatus" aria-label="สถานะ"><option value="">ทุกสถานะ</option><option>สำเร็จ</option><option>ยกเลิก</option></select>
+      </div>
+      <div class="panel tablewrap"><table class="t"><thead><tr><th>วันเวลา</th><th>เลขใบเบิก</th><th>ผู้เบิก</th><th class="hide-sm">สาเหตุ</th><th>รายการ</th><th>สถานะ</th></tr></thead><tbody id="reqRows"></tbody></table></div>
+      <p class="muted" id="reqMore"></p>
+    </main>
+
+    <!-- ข้อมูลหลัก -->
+    <main class="page" id="tMaster" hidden>
+      <div class="page-hd"><div><h1>ข้อมูลหลัก</h1><p id="mNote"></p></div>
+        <button class="btn" id="btnPaste" hidden><svg class="ic"><use href="#i-clipboard"/></svg>วางรายชื่อจาก Excel</button>
+        <button class="btn primary" id="btnMAdd"><svg class="ic"><use href="#i-plus"/></svg><span id="mAddLbl">เพิ่ม</span></button>
+      </div>
+      <div class="seg subtabs" id="mTabs"></div>
+      <div class="tool"><div class="field-ic"><svg class="ic"><use href="#i-search"/></svg><input class="in" id="mq" type="search" placeholder="ค้นหา"></div></div>
+      <div class="panel tablewrap"><table class="t"><thead id="mHead"></thead><tbody id="mRows"></tbody></table></div>
+    </main>
+
+    <!-- ตั้งค่า -->
+    <main class="page" id="tSet" hidden>
+      <div class="page-hd"><div><h1>ตั้งค่า</h1><p>ป้าย QR การแจ้งเตือน และผู้ดูแลระบบ</p></div></div>
+      <div class="set-grid">
+        <section class="panel pad">
+          <h2><svg class="ic"><use href="#i-qr"/></svg>ป้าย QR จุดเบิก</h2>
+          <label class="f"><span>ลิงก์หน้าเบิก (GitHub Pages) เช่น https://ชื่อบัญชี.github.io/med-withdraw</span>
+            <div class="row"><input class="in grow" id="pubUrl" placeholder="https://" style="width:auto"><button class="btn" id="btnPubUrl">บันทึก</button></div></label>
+          <div id="qrWrap"></div>
+          <div class="row" style="margin-top:14px">
+            <button class="btn" id="btnPrintQr"><svg class="ic"><use href="#i-printer"/></svg>พิมพ์ป้าย</button>
+            <button class="btn" id="btnPngQr"><svg class="ic"><use href="#i-download"/></svg>ดาวน์โหลด</button>
+            <span class="grow"></span>
+            <button class="btn danger" id="btnRotate"><svg class="ic"><use href="#i-refresh"/></svg>เปลี่ยนรหัส</button>
+          </div>
+          <p class="muted">เปลี่ยนรหัสเมื่อสงสัยว่ามีคนนอกเข้าใช้ QR เดิมจะใช้ไม่ได้ทันที ต้องพิมพ์ป้ายใหม่ และพนักงานต้องสแกนใหม่</p>
+        </section>
+        <div class="set-col">
+          <section class="panel pad">
+            <h2><svg class="ic"><use href="#i-message"/></svg>แจ้งเตือน LINE</h2>
+            <div id="lineState"></div>
+            <button class="btn" id="btnTestLine" style="margin-top:12px"><svg class="ic"><use href="#i-message"/></svg>ส่งข้อความทดสอบ</button>
+          </section>
+          <section class="panel">
+            <div class="pad" style="padding-bottom:8px"><h2><svg class="ic"><use href="#i-shield-check"/></svg>ผู้ดูแลระบบ</h2></div>
+            <div class="tablewrap"><table class="t"><thead><tr><th>ชื่อ</th><th>สิทธิ์</th><th>สถานะ</th><th class="hide-sm">เข้าล่าสุด</th></tr></thead><tbody id="admRows"></tbody></table></div>
+            <div class="row pad" style="border-top:1px solid var(--line)"><button class="btn primary" id="btnAddAdm"><svg class="ic"><use href="#i-plus"/></svg>เพิ่มผู้ดูแล</button><button class="btn" id="btnMyPin"><svg class="ic"><use href="#i-lock"/></svg>เปลี่ยน PIN ของฉัน</button></div>
+          </section>
+        </div>
+      </div>
+    </main>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================ dialogs -->
+<dialog id="dPick" class="sheet"><form method="dialog">
+  <div class="hd">เลือกชื่อผู้เบิก<span class="grow"></span><button type="button" class="btn ghost icon" data-close aria-label="ปิด"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="bd"><div class="field-ic" style="margin-top:12px"><svg class="ic"><use href="#i-search"/></svg><input class="in" id="pq" type="search" placeholder="พิมพ์ชื่อ นามสกุล หรือชื่อเล่น" autocomplete="off"></div><div class="pick-list" id="pickList"></div></div>
+</form></dialog>
+
+<dialog id="dConfirm" class="sheet"><form id="fConfirm" method="dialog">
+  <div class="hd">ยืนยันการเบิก<span class="grow"></span><button type="button" class="btn ghost icon" data-close aria-label="ปิด"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="bd">
+    <div class="slip" style="margin-top:14px">
+      <div class="slip-top"></div>
+      <div class="slip-hd"><span class="avatar" id="cAv"></span><div class="grow"><span class="muted">ผู้เบิก</span><b id="cWho"></b></div></div>
+      <div class="perf"></div>
+      <div class="slip-body"><ul class="lines" id="cList"></ul></div>
+    </div>
+    <label class="f" id="cReasonWrap"><span id="cReasonLbl"></span><select id="cReasons"></select></label>
+    <label class="f"><span id="cNoteLbl">รายละเอียดเพิ่มเติม (ถ้ามี)</span><textarea id="cNote" maxlength="300" rows="2"></textarea></label>
+    <label class="chk" id="cAckWrap" hidden><input type="checkbox" id="cAck"><span id="cAckLbl"></span></label>
+    <div class="err" id="cErr"></div>
+  </div>
+  <div class="ft"><button type="button" class="btn" data-close>แก้ไขรายการ</button><button class="btn primary" id="btnSubmit"><svg class="ic"><use href="#i-check"/></svg><span>ยืนยันเบิก</span></button></div>
+</form></dialog>
+
+<dialog id="dForm"><form id="fForm" method="dialog">
+  <div class="hd"><span id="formTitle"></span><span class="grow"></span><button type="button" class="btn ghost icon" data-close id="formX" aria-label="ปิด"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="bd" id="formBody"></div>
+  <div class="bd" style="flex:none;padding-top:0;padding-bottom:4px"><div class="err" id="formErr"></div></div>
+  <div class="ft"><button type="button" class="btn danger" id="formExtra" hidden></button><span class="grow"></span><button type="button" class="btn" data-close>ปิด</button><button class="btn primary" id="formSave">บันทึก</button></div>
+</form></dialog>
+
+<dialog id="dRecv"><form id="fRecv" method="dialog">
+  <div class="hd"><span id="rvTitle">รับของเข้า</span><span class="grow"></span><button type="button" class="btn ghost icon" data-close aria-label="ปิด"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="bd">
+    <p class="rv-hint" id="rvHint" hidden></p>
+    <div class="grid2">
+      <label class="f"><span>วันที่รับ *</span><input type="date" id="rvDate" required></label>
+      <label class="f"><span>ผู้ขาย / แหล่งที่มา</span><input id="rvSup" maxlength="100"></label>
+      <label class="f"><span>เลขที่เอกสาร / PO</span><input id="rvDoc" maxlength="60"></label>
+      <label class="f"><span>หมายเหตุ</span><input id="rvNote" maxlength="300"></label>
+    </div>
+    <label class="f"><span>รายการ จำนวน และวันหมดอายุ (ถ้ามี)</span></label>
+    <div class="rlines" id="rvLines"></div>
+    <button type="button" class="btn sm" id="rvAdd" style="margin-top:10px"><svg class="ic sm"><use href="#i-plus"/></svg>เพิ่มบรรทัด</button>
+    <div class="err" id="rvErr"></div>
+  </div>
+  <div class="ft"><button type="button" class="btn" data-close>ปิด</button><button class="btn primary" id="rvSave">บันทึกรับเข้า</button></div>
+</form></dialog>
+
+<dialog id="dOrder" class="wide"><form id="fOrder" method="dialog">
+  <div class="hd">สร้างใบสั่ง<span class="grow"></span><button type="button" class="btn ghost icon" data-close aria-label="ปิด"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="bd">
+    <p class="muted" style="margin:12px 0 8px">ระบบเลือกรายการที่ต่ำกว่าขั้นต่ำไว้ให้แล้ว ติ๊กเพิ่มหรือเอาออก และแก้จำนวนได้</p>
+    <div class="tool" style="margin-bottom:8px">
+      <div class="field-ic"><svg class="ic"><use href="#i-search"/></svg><input class="in" id="oq" type="search" placeholder="ค้นหารายการ"></div>
+      <div class="seg" id="oChips"></div>
+    </div>
+    <div class="ord-list" id="oList"></div>
+    <div class="grid2" style="margin-top:12px">
+      <label class="f"><span>ผู้ขาย / ร้าน (ถ้ามี)</span><input id="oSup" maxlength="100"></label>
+      <label class="f"><span>หมายเหตุ</span><input id="oNote" maxlength="300"></label>
+    </div>
+    <div class="err" id="oErr"></div>
+  </div>
+  <div class="ft"><span class="muted grow" id="oCount" style="align-self:center"></span><button type="button" class="btn" data-close>ปิด</button><button class="btn primary" id="oSave"><svg class="ic"><use href="#i-check"/></svg>สร้างใบสั่ง</button></div>
+</form></dialog>
+
+<dialog id="dLoc" class="wide"><form id="fLoc" method="dialog">
+  <div class="hd"><span id="lcTitle"></span><span class="grow"></span><button type="button" class="btn ghost icon" data-close aria-label="ปิด"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="bd">
+    <p class="muted" id="lcHint" style="margin:12px 0 8px"></p>
+    <div class="tool" style="margin-bottom:8px"><div class="field-ic"><svg class="ic"><use href="#i-search"/></svg><input class="in" id="lcq" type="search" placeholder="ค้นหารายการ"></div></div>
+    <div class="ord-list" id="lcList"></div>
+    <label class="f" id="lcNoteWrap" style="margin-top:12px"><span>หมายเหตุ</span><input id="lcNote" maxlength="200"></label>
+    <div class="err" id="lcErr"></div>
+  </div>
+  <div class="ft"><span class="muted grow" id="lcSum" style="align-self:center"></span><button type="button" class="btn" data-close>ปิด</button><button class="btn primary" id="lcSave"></button></div>
+</form></dialog>
+
+<dialog id="dOrdView" class="wide"><form method="dialog">
+  <div class="hd"><span id="ovTitle">ใบสั่ง</span><span class="grow"></span><button type="button" class="btn ghost icon" data-close aria-label="ปิด"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="bd"><div class="po-wrap" id="ovDoc"></div></div>
+  <div class="ft">
+    <button type="button" class="btn danger" id="ovClose" hidden>ปิดใบสั่ง</button><span class="grow"></span>
+    <button type="button" class="btn" id="ovPng"><svg class="ic"><use href="#i-download"/></svg>บันทึกรูป</button>
+    <button type="button" class="btn" id="ovShare" hidden><svg class="ic"><use href="#i-share"/></svg>แชร์ไป LINE</button>
+    <button type="button" class="btn primary" id="ovRecv" hidden><svg class="ic"><use href="#i-receive"/></svg>รับเข้า</button>
+  </div>
+</form></dialog>
+
+<datalist id="itemList"></datalist>
+
+<script src="config.js?v=856f2f2cb3"></script>
+<script src="assets/app.js?v=5e09ae91a9"></script>
+</body>
+</html>
