@@ -549,23 +549,58 @@
       : '<li class="empty">' + ic('pill') + 'เลือกรายการจากด้านซ้าย</li>';
   }
 
-  // เลือกชื่อ
+  // เลือกชื่อ: เลือกหน่วยงานก่อน → รายชื่อในหน่วยงานนั้น · พิมพ์ค้นหา = ค้นทุกหน่วยงาน
+  // PICK_D: null = หน้ารายการหน่วยงาน · '' = ไม่ระบุหน่วยงาน · รหัสหน่วยงาน
+  let PICK_D = null;
+  const NO_DEPT = '';
+  const sortName = (n) => String(n || '').replace(/^(นางสาว|นาง|นาย|น\.ส\.)\s*/, '');
+  function pickGroups() {
+    const known = {}, cnt = {};
+    CAT.depts.forEach((d) => { known[d.id] = true; });
+    CAT.employees.forEach((e) => { const k = known[e.deptId] ? e.deptId : NO_DEPT; cnt[k] = (cnt[k] || 0) + 1; });
+    const g = CAT.depts.filter((d) => cnt[d.id]).map((d) => ({ id: d.id, name: d.name, full: d.full, n: cnt[d.id] }));
+    if (cnt[NO_DEPT]) g.push({ id: NO_DEPT, name: 'ไม่ระบุหน่วยงาน', n: cnt[NO_DEPT] });
+    return { list: g, known: known };
+  }
   function openPick() {
-    $('pq').value = ''; renderPick(); $('dPick').showModal();
-    setTimeout(() => $('pq').focus(), 50);
+    $('pq').value = '';
+    const e = empOf(EMP), G = pickGroups();
+    PICK_D = e ? (G.known[e.deptId] ? e.deptId : NO_DEPT) : null;
+    if (G.list.length < 2) PICK_D = null;
+    renderPick(); $('dPick').showModal();
+    if (PICK_D === null && G.list.length < 2) setTimeout(() => $('pq').focus(), 50);
+  }
+  function empBtn(e, dn) {
+    return '<button type="button" data-e="' + esc(e.id) + '"' + (e.id === EMP ? ' class="on"' : '') + '><span class="avatar">' + esc(initials(e.name)) + '</span><span class="grow"><b>' + esc(e.name) + '</b>' +
+      '<span class="muted" style="display:block">' + esc([e.nick, dn, e.type !== 'พนักงาน' ? e.type : ''].filter(Boolean).join(', ')) + '</span></span>' + (e.id === EMP ? ic('check') : '') + '</button>';
   }
   function renderPick() {
     const q = $('pq').value.trim().toLowerCase().replace(/\s+/g, '');
-    const list = CAT.employees.filter((e) => !q || (e.name + (e.nick || '')).toLowerCase().replace(/\s+/g, '').indexOf(q) >= 0);
-    const dn = {};
+    const G = pickGroups(), dn = {};
     CAT.depts.forEach((d) => { dn[d.id] = d.name; });
-    $('pickList').innerHTML = list.slice(0, 200).map((e) => '<button type="button" data-e="' + esc(e.id) + '"' + (e.id === EMP ? ' class="on"' : '') + '><span class="avatar">' + esc(initials(e.name)) + '</span><span class="grow"><b>' + esc(e.name) + '</b>' +
-      '<span class="muted" style="display:block">' + esc([e.nick, dn[e.deptId], e.type !== 'พนักงาน' ? e.type : ''].filter(Boolean).join(', ')) + '</span></span>' + (e.id === EMP ? ic('check') : '') + '</button>').join('') ||
-      '<div class="empty">' + ic('user') + 'ไม่พบชื่อ แจ้งผู้ดูแลให้เพิ่มชื่อของคุณ</div>';
+    const byName = (a, b) => sortName(a.name).localeCompare(sortName(b.name), 'th');
+    const none = '<div class="empty">' + ic('user') + 'ไม่พบชื่อ แจ้งผู้ดูแลให้เพิ่มชื่อของคุณ</div>';
+    if (q || G.list.length < 2) {   // ค้นหา หรือไม่มีหน่วยงานให้แบ่ง → รายชื่อทั้งหมด
+      const list = CAT.employees.filter((e) => !q || (e.name + (e.nick || '')).toLowerCase().replace(/\s+/g, '').indexOf(q) >= 0).sort(byName);
+      $('pickList').innerHTML = list.slice(0, 200).map((e) => empBtn(e, dn[e.deptId])).join('') || none;
+      return;
+    }
+    if (PICK_D === null) {
+      $('pickList').innerHTML = '<p class="pick-cap">เลือกหน่วยงานของคุณ</p><div class="dept-grid">' + G.list.map((d) =>
+        '<button type="button" data-d="' + esc(d.id) + '"' + (empOf(EMP) && ((G.known[empOf(EMP).deptId] ? empOf(EMP).deptId : NO_DEPT) === d.id) ? ' class="on"' : '') + '><b>' + esc(d.name) + '</b><span class="n">' + d.n + ' คน</span></button>').join('') + '</div>';
+      return;
+    }
+    const cur = G.list.filter((d) => d.id === PICK_D)[0] || { name: 'ไม่ระบุหน่วยงาน', n: 0 };
+    const list = CAT.employees.filter((e) => (G.known[e.deptId] ? e.deptId : NO_DEPT) === PICK_D).sort(byName);
+    $('pickList').innerHTML = '<div class="pick-head"><button type="button" class="btn ghost" data-back>' + ic('chevron-left', 'sm') + 'หน่วยงาน</button><b class="grow">' + esc(cur.name) + '</b><span class="muted">' + list.length + ' คน</span></div>' +
+      (list.map((e) => empBtn(e, '')).join('') || none);
   }
   $('btnWho').addEventListener('click', openPick);
   $('pq').addEventListener('input', renderPick);
   $('pickList').addEventListener('click', (ev) => {
+    const dd = ev.target.closest('[data-d]');
+    if (dd) { PICK_D = dd.dataset.d; renderPick(); $('pickList').scrollTop = 0; $('dPick').querySelector('.bd').scrollTop = 0; return; }
+    if (ev.target.closest('[data-back]')) { PICK_D = null; renderPick(); return; }
     const b = ev.target.closest('[data-e]'); if (!b) return;
     EMP = b.dataset.e; LS.set('emp', EMP);
     const e = empOf(EMP);
@@ -1604,12 +1639,25 @@
   $('mRows').addEventListener('click', (ev) => { const tr = ev.target.closest('[data-id]'); if (tr) openMaster(AD[MT].filter((x) => x.id === tr.dataset.id)[0]); });
   $('btnMAdd').addEventListener('click', () => openMaster(null));
   $('btnPaste').addEventListener('click', () => {
-    openForm('วางรายชื่อพนักงาน', [['', 'คัดลอกจาก Excel หรือ Google Sheet 2 คอลัมน์: <b>ชื่อ-นามสกุล</b> และ <b>หน่วยงาน (ชื่อย่อ)</b> แล้ววางด้านล่าง 1 บรรทัดต่อ 1 คน ชื่อที่มีอยู่แล้วจะข้าม', 'info'], ['text', 'รายชื่อ', 'textarea', 1]], null,
-      (d) => api('bulkEmployees', TOKEN, d.text).then((r) => {
-        setAD(r.data);
-        alert('เพิ่ม ' + r.added + ' คน' + (r.skipped.length ? '\nข้าม (มีอยู่แล้ว) ' + r.skipped.length + ' คน' : '') + (r.noDept.length ? '\nไม่พบหน่วยงาน: ' + r.noDept.join(', ') : ''));
-      }));
+    openForm('วางรายชื่อพนักงาน', [['', 'คัดลอกจาก Excel / Google Sheet / ไฟล์ CSV 2 คอลัมน์: <b>ชื่อ-นามสกุล</b> และ <b>หน่วยงาน</b> แล้ววางด้านล่าง 1 บรรทัดต่อ 1 คน (มีแถวหัวตารางได้)<br>ชื่อที่มีอยู่แล้วจะอัปเดตหน่วยงาน · หน่วยงานที่ยังไม่มีจะสร้างให้ · กดถัดไปเพื่อตรวจก่อนบันทึก', 'info'], ['text', 'รายชื่อ', 'textarea', 1]], null,
+      (d) => api('bulkEmployees', TOKEN, d.text, { preview: true }).then((p) => { setTimeout(() => openBulkReview(d.text, p), 0); return 'ตรวจรายชื่อแล้ว'; }));
+    $('formSave').textContent = 'ถัดไป';
   });
+  // ขั้นที่ 2: สรุปสิ่งที่จะเปลี่ยน แล้วค่อยบันทึก
+  function openBulkReview(text, p) {
+    const line = (n, label, cls) => '<li><b class="' + (cls || '') + '">' + nf(n) + '</b> ' + label + '</li>';
+    const names = (arr) => '<div class="muted" style="font-size:var(--fs-sm);max-height:140px;overflow:auto;margin-top:4px">' + arr.map(esc).join(', ') + '</div>';
+    const info = '<ul class="bulk-sum">' + line(p.added, 'คน เพิ่มใหม่') + line(p.moved, 'คน ย้าย/ใส่หน่วยงาน') + (p.revived ? line(p.revived, 'คน เปิดใช้งานอีกครั้ง') : '') + line(p.same, 'คน ไม่เปลี่ยน') + '</ul>' +
+      (p.newDepts.length ? '<p>หน่วยงานใหม่ ' + p.newDepts.length + ': <b>' + p.newDepts.map(esc).join(', ') + '</b></p>' : '') +
+      (p.dup.length ? '<p>ชื่อซ้ำในรายชื่อ (ใช้บรรทัดแรก) ' + p.dup.length + ' คน' + names(p.dup) + '</p>' : '') +
+      (p.missing.length ? '<p>ใช้งานอยู่ในระบบแต่<b>ไม่อยู่ในรายชื่อนี้ ' + p.missing.length + ' คน</b>' + names(p.missing) + '</p>' : '');
+    const fields = [['', info, 'info']];
+    if (p.missing.length) fields.push(['off', 'ปิดใช้งาน ' + p.missing.length + ' คนที่ไม่อยู่ในรายชื่อ (ไม่ลบประวัติการเบิก เปิดกลับได้)', 'bool', 0, null, 'wide']);
+    openForm('ตรวจก่อนบันทึก', fields, { off: false }, (d) => api('bulkEmployees', TOKEN, text, { deactivateMissing: !!d.off }).then((r) => {
+      setAD(r.data);
+      return 'บันทึกแล้ว: เพิ่ม ' + r.added + ' · ย้ายหน่วยงาน ' + r.moved + (r.revived ? ' · เปิดใช้งาน ' + r.revived : '') + (r.deactivated ? ' · ปิดใช้งาน ' + r.deactivated : '') + ' คน';
+    }));
+  }
 
   // ---------- ตั้งค่า
   let SET = null;

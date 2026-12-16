@@ -160,7 +160,8 @@ function safeCell_(s) {
 
 function isTrue_(v) { return v === true || String(v).toUpperCase() === 'TRUE'; }
 function num_(v) { const n = Number(String(v == null ? '' : v).replace(/,/g, '')); return isFinite(n) ? n : 0; }
-function cleanText_(s, max) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, max || 200); }
+// ตัด zero-width space/joiner และ BOM ที่ติดมาจากการคัดลอก (\s ไม่นับตัวพวกนี้ → ชื่อค้นไม่เจอ/เทียบไม่ตรง)
+function cleanText_(s, max) { return String(s == null ? '' : s).replace(/[\u200B-\u200D\u2060\uFEFF]/g, '').replace(/\s+/g, ' ').trim().slice(0, max || 200); }
 
 // แถวในชีต → object ตามหัวคอลัมน์ (สลับคอลัมน์ในชีตได้) · fmt แปลงค่า Date จากชีตเป็นข้อความ
 function tableFromValues_(t, values, fmt) {
@@ -1227,36 +1228,75 @@ function saveMaster(token, table, input) {
 
 // วางรายชื่อจาก Excel/ชีต: 1 บรรทัด = "ชื่อ นามสกุล" [แท็บหรือ , ] "หน่วยงาน (ชื่อย่อ)"
 function parseEmployeeLines_(text) {
-  return String(text || '').split(/\r?\n/).map((l) => l.split(/\t|,/).map((x) => cleanText_(x, 120)))
+  const rows = String(text || '').split(/\r?\n/).map((l) => l.split(/\t|,/).map((x) => cleanText_(x, 120)))
     .filter((p) => p[0]).map((p) => ({ name: p[0], dept: p[1] || '' }));
+  // แถวหัวตารางจาก Excel/CSV เช่น "ชื่อ นามสกุล, หน่วยงาน" → ไม่ใช่พนักงาน
+  if (rows.length && /^(ชื่อ|name)/i.test(rows[0].name) && (!rows[0].dept || /หน่วย|แผนก|ฝ่าย|สังกัด|dep/i.test(rows[0].dept))) rows.shift();
+  return rows;
 }
 
-function bulkEmployees(token, text) {
+// หน่วยงานจากไฟล์: "ปตท.(คท.วบ.)" / "ปตท. (คท.วบ.)" → ชื่อย่อ "คท.วบ." ชื่อเต็ม "ปตท. (คท.วบ.)" · "BSA" → ชื่อย่อ "BSA"
+function parseDept_(raw) {
+  const full = cleanText_(raw, 80).replace(/\s*\(\s*/, ' (').replace(/\s*\)\s*$/, ')');
+  if (!full) return null;
+  const m = full.match(/^(.*\S)\s\(([^()]+)\)$/);
+  return m ? { short: m[2].trim(), full: full } : { short: full, full: '' };
+}
+const deptKey_ = (s) => String(s || '').replace(/\s+/g, '').toLowerCase();
+
+// วางรายชื่อ (ชื่อ, หน่วยงาน) · opts.preview = ตรวจอย่างเดียวไม่บันทึก · opts.deactivateMissing = ปิดใช้งานพนักงานที่ไม่อยู่ในรายชื่อ
+// ชื่อที่มีอยู่แล้ว → อัปเดตหน่วยงาน (และเปิดใช้งานถ้าเคยปิด) · หน่วยงานที่ยังไม่มี → สร้างให้
+function bulkEmployees(token, text, opts) {
   const a = auth_(token, 'bulkEmployees');
+  opts = opts || {};
   const rows = parseEmployeeLines_(text);
   if (!rows.length) throw new Error('ไม่พบรายชื่อ');
   if (rows.length > 500) throw new Error('วางได้ครั้งละไม่เกิน 500 ชื่อ');
-  return withLock_(() => {
+  const plan = () => {
     const emps = readTable_('employees'), depts = readTable_('depts');
-    const have = {};
-    emps.forEach((e) => { have[nameKey_(fullName_(e))] = true; });
-    const at = now_(), add = [], skipped = [], noDept = [];
-    let ids = emps.map((e) => e.id);
+    const byKey = {};
+    emps.forEach((e) => { const k = nameKey_(fullName_(e)); if (k && !byKey[k]) byKey[k] = e; });
+    const at = now_(), seen = {}, newDepts = [], add = [], moved = [], revived = [], same = [], dup = [];
+    let ids = emps.map((e) => e.id), dids = depts.map((d) => d.id);
+    const findDept = (p) => depts.concat(newDepts).filter((d) => deptKey_(d.short) === deptKey_(p.short) || (p.full && (deptKey_(d.full) === deptKey_(p.full) || deptKey_(d.short) === deptKey_(p.full))))[0];
     rows.forEach((r) => {
       const k = nameKey_(r.name);
-      if (!k || have[k]) { skipped.push(r.name); return; }
-      const d = r.dept ? depts.filter((x) => x.short === r.dept || x.full === r.dept)[0] : null;
-      if (r.dept && !d) noDept.push(r.name + ' (' + r.dept + ')');
-      const n = splitThaiName_(r.name);
-      const id = nextSeq_('EMP-', ids, 4);
-      ids = ids.concat([id]);
-      have[k] = true;
-      add.push({ id: id, prefix: n.prefix, first: n.first, last: n.last, nick: '', deptId: d ? d.id : '', type: 'พนักงาน', active: true, source: 'admin', createdAt: at, updatedAt: at });
+      if (!k) return;
+      if (seen[k]) { dup.push(r.name); return; }
+      seen[k] = true;
+      const p = parseDept_(r.dept);
+      let d = p ? findDept(p) : null;
+      if (p && !d) {
+        d = { id: nextSeq_('DEP-', dids, 2), short: safeCell_(p.short), full: safeCell_(p.full), sort: depts.length + newDepts.length + 1, active: true };
+        dids = dids.concat([d.id]);
+        newDepts.push(d);
+      }
+      const e = byKey[k];
+      if (!e) {
+        const n = splitThaiName_(r.name), id = nextSeq_('EMP-', ids, 4);
+        ids = ids.concat([id]);
+        add.push({ id: id, prefix: n.prefix, first: safeCell_(n.first), last: safeCell_(n.last), nick: '', deptId: d ? d.id : '', type: 'พนักงาน', active: true, source: 'admin', createdAt: at, updatedAt: at });
+      } else if (d && e.deptId !== d.id) {
+        moved.push(Object.assign(e, { deptId: d.id, active: true, updatedAt: at }));
+      } else if (e.active === false) {
+        revived.push(Object.assign(e, { active: true, updatedAt: at }));
+      } else same.push(e);
     });
-    appendRows_('employees', add);
-    if (add.length) log_(a.name, 'เพิ่มพนักงาน (วางรายชื่อ)', '', { count: add.length });
+    // คนที่ใช้งานอยู่แต่ไม่อยู่ในรายชื่อ (ไม่นับ "จุดกลาง" เช่น ประจำตู้ยา)
+    const missing = emps.filter((e) => e.active !== false && e.type === 'พนักงาน' && !seen[nameKey_(fullName_(e))]);
+    return { add, moved, revived, same, dup, newDepts, missing, at };
+  };
+  const sum = (x) => ({ added: x.add.length, moved: x.moved.length, revived: x.revived.length, same: x.same.length, dup: x.dup,
+    newDepts: x.newDepts.map((d) => d.short), missing: x.missing.map((e) => fullName_(e)).sort((p, q) => p.localeCompare(q, 'th')) });
+  if (opts.preview) return Object.assign({ preview: true }, sum(plan()));
+  return withLock_(() => {
+    const x = plan(), off = opts.deactivateMissing ? x.missing.map((e) => Object.assign(e, { active: false, updatedAt: x.at })) : [];
+    appendRows_('depts', x.newDepts);
+    appendRows_('employees', x.add);
+    updateRows_('employees', x.moved.concat(x.revived, off));
+    log_(a.name, 'วางรายชื่อพนักงาน', '', { added: x.add.length, moved: x.moved.length, revived: x.revived.length, deactivated: off.length, newDepts: x.newDepts.length });
     clearCaches_();
-    return { added: add.length, skipped: skipped, noDept: noDept, data: getAdminData(token) };
+    return Object.assign(sum(x), { deactivated: off.length, data: getAdminData(token) });
   });
 }
 

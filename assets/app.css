@@ -252,6 +252,19 @@ dialog .perf::before,dialog .perf::after{background:var(--surface)}
 .pick-list button:hover{background:var(--surface-2)}
 .pick-list button.on{background:var(--brand-soft);border-color:var(--brand-line)}
 .pick-list .avatar{width:36px;height:36px;font-size:15px}
+/* เลือกชื่อ: หน่วยงานก่อน */
+.pick-cap{margin:4px 2px 8px;color:var(--text-2);font-size:var(--fs-sm)}
+.dept-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pick-list .dept-grid button{flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-height:64px;padding:10px 14px;border:1px solid var(--line);background:var(--surface);border-radius:var(--r)}
+.pick-list .dept-grid button:hover{border-color:var(--brand-line);background:var(--brand-soft)}
+.pick-list .dept-grid button.on{border-color:var(--brand);background:var(--brand-soft)}
+.dept-grid b{font-family:var(--font-head);font-size:var(--fs-lg);line-height:1.25;overflow-wrap:anywhere}
+.dept-grid .n{color:var(--text-2);font-size:var(--fs-sm)}
+.pick-head{display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:1;background:var(--surface);padding:2px 0 8px;border-bottom:1px solid var(--line-2);margin-bottom:4px}
+.pick-head b{font-family:var(--font-head);font-size:var(--fs-lg)}
+@media (min-width:720px){.dept-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.bulk-sum{list-style:none;padding:0;margin:0 0 8px;display:grid;gap:4px}
+.bulk-sum b{font-family:var(--font-head);font-size:var(--fs-lg);color:var(--text)}
 .install{display:flex;gap:12px;align-items:center;padding:10px 12px 10px 14px;margin-bottom:12px;background:var(--brand-soft);border:1px solid var(--brand-line);border-radius:var(--r)}
 .install>.ic{color:var(--brand)}
 
