@@ -463,7 +463,7 @@ function expandDash_(d) {
       (list.map((e) => empBtn(e, '')).join('') || none);
   }
   $('btnWho').addEventListener('click', openPick);
-  $('pq').addEventListener('input', renderPick);
+  $('pq').addEventListener('input', () => { renderPick(); $('dPick').querySelector('.bd').scrollTop = 0; });
   $('pickList').addEventListener('click', (ev) => {
     const dd = ev.target.closest('[data-d]');
     if (dd) { PICK_D = dd.dataset.d; renderPick(); $('pickList').scrollTop = 0; $('dPick').querySelector('.bd').scrollTop = 0; return; }

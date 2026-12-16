@@ -275,7 +275,8 @@
 <!-- ================================================================ dialogs -->
 <dialog id="dPick" class="sheet"><form method="dialog">
   <div class="hd">เลือกชื่อผู้เบิก<span class="grow"></span><button type="button" class="btn ghost icon" data-close aria-label="ปิด"><svg class="ic"><use href="#i-x"/></svg></button></div>
-  <div class="bd"><div class="field-ic" style="margin-top:12px"><svg class="ic"><use href="#i-search"/></svg><input class="in" id="pq" type="search" placeholder="พิมพ์ชื่อ นามสกุล หรือชื่อเล่น" autocomplete="off"></div><div class="pick-list" id="pickList"></div></div>
+  <div class="pick-search"><div class="field-ic"><svg class="ic"><use href="#i-search"/></svg><input class="in" id="pq" type="search" placeholder="พิมพ์ชื่อ นามสกุล หรือชื่อเล่น" autocomplete="off"></div></div>
+  <div class="bd"><div class="pick-list" id="pickList"></div></div>
 </form></dialog>
 
 <dialog id="dConfirm" class="sheet"><form id="fConfirm" method="dialog">
@@ -618,7 +619,7 @@
       (list.map((e) => empBtn(e, '')).join('') || none);
   }
   $('btnWho').addEventListener('click', openPick);
-  $('pq').addEventListener('input', renderPick);
+  $('pq').addEventListener('input', () => { renderPick(); $('dPick').querySelector('.bd').scrollTop = 0; });
   $('pickList').addEventListener('click', (ev) => {
     const dd = ev.target.closest('[data-d]');
     if (dd) { PICK_D = dd.dataset.d; renderPick(); $('pickList').scrollTop = 0; $('dPick').querySelector('.bd').scrollTop = 0; return; }

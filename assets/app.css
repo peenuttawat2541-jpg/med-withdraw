@@ -108,7 +108,11 @@ dialog .ft{display:flex;gap:8px;justify-content:flex-end;padding:12px 20px calc(
 @media (max-width:719px){
   dialog.sheet{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:var(--r-lg) var(--r-lg) 0 0}
   dialog.sheet .ft .btn{flex:1}
+  /* เลือกชื่อ: สูงคงที่ ช่องค้นหาอยู่บนเสมอ (ค้นแล้วเหลือน้อยไม่หดลงไปใต้แป้นพิมพ์) */
+  #dPick{height:calc(100vh - 24px);height:calc(100dvh - 24px)}
+  #dPick form{height:100%}
 }
+.pick-search{padding:12px 20px 4px;border-bottom:1px solid var(--line-2)}
 
 /* =====================================================================
    หน้าเบิก (พนักงาน)
