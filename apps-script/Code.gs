@@ -1777,6 +1777,45 @@ function setup() {
   return 'ok';
 }
 
+// ล้างข้อมูลทั้งหมดเพื่อเริ่มใช้งานจริง (รันจากตัวแก้ไข Apps Script เท่านั้น · ไม่อยู่ใน API_ หน้าเว็บเรียกไม่ได้)
+// ลบ: รายการยา · สต็อกตามจุด · ใบเบิก/รายการเบิก · ใบรับเข้า · ใบสั่ง/รายการสั่ง · ความเคลื่อนไหว · พนักงาน · หน่วยงาน · บันทึกระบบ
+//      + แท็บ "สรุป …" / "แบบตรวจ …" / "รายงานนำเข้า" · เลขลำดับ seq_* · cache
+// คงไว้: ผู้ดูแล (PIN) · กลุ่ม · สาเหตุ · ตู้ยา (ล้างวันที่นับล่าสุด) · รหัสจุดเบิก · LINE · ตัวตั้งเวลา
+// กันกดพลาด: รันครั้งแรก = แสดงจำนวนที่จะลบเท่านั้น · รันอีกครั้งภายใน 10 นาที = ลบจริง · ย้อนกลับได้ทางเดียว: ไฟล์ → ประวัติเวอร์ชัน
+const RESET_TABLES_ = ['items', 'locStock', 'requests', 'lines', 'receipts', 'orders', 'orderLines', 'moves', 'employees', 'depts', 'log'];
+const isReportTab_ = (n) => /^(สรุป \d{4}-\d{2}|แบบตรวจ \d{4}( .+)?|รายงานนำเข้า)$/.test(n);
+function resetAllData() {
+  ownerOnly_();
+  const p = PropertiesService.getScriptProperties();
+  const counts = RESET_TABLES_.map((k) => T[k].sheet + ' ' + Math.max(0, tsheet_(k).getLastRow() - 1) + ' แถว');
+  const tabs = ss_().getSheets().map((sh) => sh.getName()).filter(isReportTab_);
+  const armed = Number(p.getProperty('RESET_ARMED') || 0);
+  if (!armed || Date.now() - armed > 10 * 60 * 1000) {
+    p.setProperty('RESET_ARMED', String(Date.now()));
+    const msg = 'ยังไม่ได้ลบ — จะลบ: ' + counts.join(' · ') + (tabs.length ? ' · แท็บ: ' + tabs.join(', ') : '') +
+      '\nถ้าแน่ใจ ให้รัน resetAllData อีกครั้งภายใน 10 นาที (ลบแล้วย้อนกลับได้ทางเดียว: ไฟล์ → ประวัติเวอร์ชัน)';
+    Logger.log(msg);
+    return msg;
+  }
+  p.deleteProperty('RESET_ARMED');
+  const msg = withLock_(() => {
+    RESET_TABLES_.forEach((k) => {
+      const sh = tsheet_(k), last = sh.getLastRow();
+      if (last > 1) sh.deleteRows(2, last - 1);
+    });
+    tabs.forEach((n) => { const sh = ss_().getSheetByName(n); if (sh) ss_().deleteSheet(sh); });
+    MEMO_ = {};
+    const L = readTable_('locations');
+    if (L.length) updateRows_('locations', L.map((l) => Object.assign(l, { lastCount: '' })));
+    Object.keys(p.getProperties()).forEach((k) => { if (k.indexOf('seq_') === 0) p.deleteProperty(k); });
+    log_('เจ้าของระบบ', 'รีเซ็ตระบบ', '', { cleared: counts, tabs: tabs.length });
+    clearCaches_();
+    return 'รีเซ็ตแล้ว — ลบ: ' + counts.join(' · ') + (tabs.length ? ' · แท็บ ' + tabs.length + ' แท็บ' : '') + '\nต่อไป: วางรายชื่อพนักงาน → เพิ่มรายการยา (ใส่ยอดยกมา) → ตั้งค่ายาในตู้ย่อย';
+  });
+  Logger.log(msg);
+  return msg;
+}
+
 // ติดตั้งตัวตั้งเวลา: ส่ง LINE ที่ค้างทุก 10 นาที (โหมดแจ้งทันที) + สรุปการเบิกรายวัน (โหมดรายวัน) + สรุปสต็อกทุกวันจันทร์ 08:00 + สรุปเดือนทุกคืน ~23:30 (ทำงานเฉพาะวันสุดท้ายของเดือน)
 function installTriggers() {
   ownerOnly_();

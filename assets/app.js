@@ -668,7 +668,7 @@ function expandDash_(d) {
     $('dashPrintHead').innerHTML = '<img class="brandmark" src="' + LOGO_SVG + '" alt=""><div><h2>' + esc(AD.app.name) + ': สรุปการเบิก</h2><span class="muted">' + esc(filterLabel()) + ' (พิมพ์เมื่อ ' + esc(new Date().toLocaleString('th-TH')) + ')</span></div>';
     $('dashUpdated').textContent = 'ข้อมูล ณ ' + DASH.updated;
     renderBrief(A, X); renderKpis(A, X); renderRunway(X); renderRanks(A, X); renderLocSum(flt);
-    drawFlow(X); drawHeat(X);
+    drawFlow(X);
     $('deptCard').hidden = !A.depts.some((d) => d.id !== '-');
     loadScript(LIB.chart).then(() => drawCharts(A, X)).catch((e) => toast(e.message));
   }
@@ -843,51 +843,11 @@ function expandDash_(d) {
     if (t && t.dataset.fi !== '*') { F.itemId = F.itemId === t.dataset.fi ? '' : t.dataset.fi; renderDash(); }
   });
 
-  // ปฏิทินการเบิก (สัปดาห์ × วัน) + วัน/เวลาที่เบิกบ่อย
-  const WD = ['จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์', 'อาทิตย์'];
-  function drawHeat(X) {
-    const box = $('heat'), W = Math.max(280, box.clientWidth || 520), LW = 26, TOP = 18;
-    const end = new Date((F.to || X.today) + 'T00:00:00'), today = X.today;
-    const span = F.from ? Math.ceil((end - new Date(F.from + 'T00:00:00')) / 86400000 / 7) + 1 : 26;
-    const fit = Math.floor((W - LW) / 14);
-    const weeks = Math.max(Math.min(13, fit), Math.min(span, 53, fit));
-    const cell = Math.min(22, Math.floor((W - LW) / weeks) - 3), step = cell + 3;
-    const start = new Date(end); start.setDate(start.getDate() - ((end.getDay() + 6) % 7) - (weeks - 1) * 7);
-    let max = 0;
-    const days = [];
-    for (let i = 0; i < weeks * 7; i++) { const d = new Date(start); d.setDate(start.getDate() + i); const key = isoDay(d); const v = X.byDate[key] || 0; days.push([key, v, d]); if (key <= today) max = Math.max(max, v); }
-    const shade = (v) => (!v ? '#eef2f7' : ['#cfe1f8', '#93bdee', '#4b8fe0', '#0a64c8'][Math.min(3, Math.floor((v / (max || 1)) * 4 - 0.0001))]);
-    let out = '', lastM = -1;
-    days.forEach((x, i) => {
-      const c = Math.floor(i / 7), r = i % 7;
-      if (r === 0 && x[2].getMonth() !== lastM) { lastM = x[2].getMonth(); out += svgText(LW + c * step, 11, x[2].toLocaleDateString('th-TH', { month: 'short' }), { size: 11 }); }
-      if (x[0] > today) return;
-      const inSel = (!F.from || x[0] >= F.from) && (!F.to || x[0] <= F.to);
-      out += '<rect x="' + (LW + c * step) + '" y="' + (TOP + r * step) + '" width="' + cell + '" height="' + cell + '" rx="3" fill="' + shade(x[1]) + '"' + (inSel ? '' : ' fill-opacity="0.45"') + '><title>' + esc(fmtD(x[0]) + ': ' + x[1] + ' ครั้ง') + '</title></rect>';
-    });
-    [0, 2, 4, 6].forEach((r) => { out += svgText(LW - 6, TOP + r * step + cell / 2 + 4, ['จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส', 'อา'][r], { anchor: 'end', size: 11 }); });
-    const H = TOP + 7 * step;
-    box.innerHTML = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="ปฏิทินจำนวนการเบิกรายวัน">' + out + '</svg>' +
-      '<div class="heat-lg"><span>น้อย</span>' + ['#eef2f7', '#cfe1f8', '#93bdee', '#4b8fe0', '#0a64c8'].map((c) => '<i style="background:' + c + '"></i>').join('') + '<span>มาก</span></div>';
-    const wsum = X.weekday.reduce((s, v) => s + v, 0), hsum = X.hour.reduce((s, v) => s + v, 0);
-    let note = '';
-    if (wsum) { const wi = X.weekday.indexOf(Math.max.apply(null, X.weekday)); note = 'เบิกบ่อยที่สุดวัน<b>' + WD[wi] + '</b> (' + Math.round(X.weekday[wi] / wsum * 100) + '%)'; }
-    if (hsum) {
-      const bh = X.hour.indexOf(Math.max.apply(null, X.hour)), pad = (n) => String(n).padStart(2, '0');
-      note += (note ? ' ' : '') + 'ช่วงเวลา <b>' + pad(bh) + ':00–' + pad(bh + 1) + ':00 น.</b>';
-    }
-    $('heatNote').innerHTML = note;
-    const cols = (vals, labels, unit) => { const m = Math.max.apply(null, vals) || 1; return vals.map((v, i) => '<div title="' + esc(labels[i].t + ': ' + v + ' ' + unit) + '"><i style="height:' + Math.max(v ? 4 : 2, Math.round(v / m * 74)) + 'px"' + (v === m && v ? ' class="top"' : '') + '></i><span>' + labels[i].s + '</span></div>').join(''); };
-    $('wkBars').innerHTML = cols(X.weekday, WD.map((d) => ({ t: d, s: d === 'พฤหัสบดี' ? 'พฤ' : d === 'อาทิตย์' ? 'อา' : d.slice(0, 1) })), 'ครั้ง');
-    const hrs = X.hour.slice(6, 22);
-    $('hrBars').innerHTML = cols(hrs, hrs.map((v, i) => ({ t: String(i + 6).padStart(2, '0') + ':00 น.', s: (i + 6) % 3 === 0 ? String(i + 6) : '' })), 'ครั้ง');
-    $('hrBars').parentElement.hidden = !hsum;
-  }
   let RZ = 0, RW_ = window.innerWidth;
   window.addEventListener('resize', () => {
     if (window.innerWidth === RW_) return;
     RW_ = window.innerWidth; clearTimeout(RZ);
-    RZ = setTimeout(() => { if (LAST && !$('vAdmin').hidden && TAB === 'dash') { drawFlow(LAST.X); drawHeat(LAST.X); } }, 200);
+    RZ = setTimeout(() => { if (LAST && !$('vAdmin').hidden && TAB === 'dash') drawFlow(LAST.X); }, 200);
   });
 
   function drawCharts(A, X) {
