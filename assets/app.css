@@ -43,6 +43,14 @@ a{color:var(--brand)}
 /* ---- แถบบน (ขาว) ---- */
 .top{position:sticky;top:0;z-index:30;background:var(--surface);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
 .top .wrap{display:flex;align-items:center;gap:12px;min-height:var(--top)}
+.admin>.top .wrap{max-width:none;margin:0}            /* หน้าผู้ดูแล: โลโก้ชิดซ้ายตรงกับเมนู */
+.img-up{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.img-up .thumb{width:64px;height:64px;border:1px solid var(--line);border-radius:var(--r-sm);display:grid;place-items:center;overflow:hidden;background:var(--surface-2);color:var(--text-3);flex:none}
+.img-up .thumb img{width:100%;height:100%;object-fit:cover}
+.img-up label.btn{cursor:pointer}
+.img-st{font-size:13px}
+.lots{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}
+.lot-n{font-size:12px;margin-top:2px;white-space:nowrap}
 .top .name{flex:1;min-width:0;line-height:1.2}
 .top .name b{display:block;font-family:var(--font-head);font-weight:600;font-size:var(--fs-lg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top .name span{display:block;font-size:var(--fs-xs);color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

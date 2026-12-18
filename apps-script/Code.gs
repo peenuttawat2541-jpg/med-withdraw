@@ -18,6 +18,8 @@ const APP = {
   EMOJI: '💊',                         // ใช้ในข้อความ LINE เท่านั้น (หน้าเว็บใช้ไอคอน)
   ICON: 'cross',                       // ไอคอนประจำระบบ (ดู Icons.html): cross = ยา | shield = PPE · ใช้กับไอคอนแอปบนมือถือด้วย
   ITEM_NOUN: 'ยา/เวชภัณฑ์',
+  ITEM_WORD: 'ยา',                     // ใช้ในฟอร์ม: "ชื่อยา", "เพิ่มรายการยา" · PPE: 'อุปกรณ์'
+  UNITS: ['เม็ด', 'แผง', 'กล่อง', 'ตลับ', 'ขวด', 'อัน', 'ชิ้น', 'ซอง', 'หลอด'],   // หน่วยนับให้เลือกในฟอร์มรายการ
   // สีหลัก (ไอคอนแอป + แถบบน) · PPE ใช้สีส้ม
   THEME: { brand: '#0a64c8', hover: '#0852a5', soft: '#e9f2fd', line: '#bcd7f5' },   // โทนสว่าง สีฟ้า
   REASON_LABEL: 'อาการ / สาเหตุที่เบิก',
@@ -76,7 +78,7 @@ const ROLES = { admin: 'ผู้ดูแลระบบ', viewer: 'ดู Dash
 const PERMS = {
   getAdminData: ['admin', 'viewer'],
   getDashData: ['admin', 'viewer'], getYearData: ['admin', 'viewer'],
-  saveItem: ['admin'], saveMaster: ['admin'], bulkEmployees: ['admin'],
+  saveItem: ['admin'], uploadImage: ['admin'], saveMaster: ['admin'], bulkEmployees: ['admin'],
   receiveStock: ['admin'], adjustStock: ['admin'], cancelRequest: ['admin'],
   saveOrder: ['admin'], closeOrder: ['admin'], monthReport: ['admin'],
   saveLocItems: ['admin'], transferStock: ['admin'], countStock: ['admin'],
@@ -285,11 +287,34 @@ function crossedMin_(item, before, after) {
   return before > m && after <= m;
 }
 
-// วันหมดอายุใหม่ของรายการหลังรับเข้า: ของหมด/ไม่เคยมีวันหมดอายุ → ใช้ของใหม่ · มีของเหลือ → ใช้วันที่ใกล้กว่า
-function nextExp_(stockBefore, oldExp, newExp) {
-  if (!newExp) return oldExp || '';
-  if (!oldExp || stockBefore <= 0) return newExp;
-  return newExp < oldExp ? newExp : oldExp;
+// ล็อตคงเหลือ (FEFO = หมดอายุก่อน ใช้ก่อน) คำนวณจากยอดรวม ไม่ต้องบันทึกล็อตตอนเบิก
+// ล็อตที่มี = ยอดก่อนรับเข้าผ่านระบบครั้งแรก ("ยอดเดิม" ใช้วันหมดอายุในหน้ารายการ) + การรับเข้าแต่ละครั้ง
+// ยอดคงเหลือ = ล็อตที่หมดอายุช้าที่สุด ไล่ลงมาจนครบ (ล็อตไม่ระบุวันหมดอายุถือว่าใช้ไปก่อน)
+// receipts = ความเคลื่อนไหว "รับเข้า" ของรายการนี้ เรียงตามเวลา [{at, qty, before, exp}] → [{exp, qty, date, base}] เรียงหมดอายุก่อน→หลัง (ไม่ระบุไว้ท้าย)
+function lotsOf_(stock, baseExp, receipts) {
+  let left = Math.max(0, num_(stock));
+  const rc = receipts || [];
+  const base = rc.length ? Math.max(0, num_(rc[0].before)) : left;
+  const src = base > 0 ? [{ exp: baseExp || '', qty: base, date: '', base: true }] : [];
+  rc.forEach((r) => { if (num_(r.qty) > 0) src.push({ exp: r.exp || '', qty: num_(r.qty), date: String(r.at || '').slice(0, 10), base: false }); });
+  src.sort((a, b) => ((a.exp ? 0 : 1) - (b.exp ? 0 : 1)) || (a.exp < b.exp ? 1 : a.exp > b.exp ? -1 : 0) || (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  const keep = [];
+  src.forEach((l) => { if (left <= 0) return; const q = Math.min(l.qty, left); left -= q; keep.push(Object.assign({}, l, { qty: q })); });
+  if (left > 0) keep.push({ exp: baseExp || '', qty: left, date: '', base: true });   // ยอดเพิ่มจากปรับยอด/ยกเลิกใบเบิก
+  const by = {};
+  keep.forEach((l) => { const k = l.exp || '-'; if (by[k]) { by[k].qty += l.qty; if (l.date > by[k].date) by[k].date = l.date; by[k].base = by[k].base && l.base; } else by[k] = Object.assign({}, l); });
+  return Object.keys(by).map((k) => by[k]).sort((a, b) => ((a.exp ? 0 : 1) - (b.exp ? 0 : 1)) || (a.exp < b.exp ? -1 : a.exp > b.exp ? 1 : 0));
+}
+
+// ใส่ล็อตให้รายการ: lots + exp = วันหมดอายุใกล้สุดของล็อตที่ยังเหลือ + expQty · baseExp = ค่าที่บันทึกในชีต (วันหมดอายุของยอดเดิม)
+function withLots_(items, moves) {
+  const rc = {};
+  (moves || []).forEach((m) => { if (m.type === 'รับเข้า') (rc[m.itemId] = rc[m.itemId] || []).push(m); });
+  return items.map((i) => {
+    const lots = lotsOf_(i.stock, i.exp, (rc[i.id] || []).slice().sort((a, b) => (String(a.at) < String(b.at) ? -1 : String(a.at) > String(b.at) ? 1 : 0)));
+    const first = lots.filter((l) => l.exp)[0];
+    return Object.assign({}, i, { baseExp: i.exp || '', lots: lots, exp: first ? first.exp : '', expQty: first ? first.qty : '' });
+  });
 }
 
 function formatRequestMsg_(req, lines, low, app) {
@@ -323,7 +348,7 @@ function formatWeeklyMsg_(alerts, app) {
   }
   if (alerts.exp.length) {
     out.push('', '⏰ ใกล้หมดอายุ / หมดอายุ (' + alerts.exp.length + ')');
-    alerts.exp.forEach((x) => { out.push('• ' + x.item.name + ' ' + x.item.exp + (x.days < 0 ? ' (หมดอายุแล้ว)' : ' (อีก ' + x.days + ' วัน)')); });
+    alerts.exp.forEach((x) => { out.push('• ' + x.item.name + ' ' + x.item.exp + (x.item.expQty ? ' ' + x.item.expQty + ' ' + x.item.unit : '') + (x.days < 0 ? ' (หมดอายุแล้ว)' : ' (อีก ' + x.days + ' วัน)')); });
   }
   return out.join('\n');
 }
@@ -889,7 +914,7 @@ function cacheClear_(key) {
   c.removeAll(keys);
 }
 function clearCaches_() {
-  cacheClear_('cat_v1'); cacheClear_('dash_v2');
+  cacheClear_('cat_v1'); cacheClear_('dash_v2'); cacheClear_('rcpt_v1');
   // สรุปรายปี: ล้างย้อนหลัง 6 ปี (นำเข้า/ข้อมูลทดสอบเขียนย้อนหลังได้)
   const y = Number(today_().slice(0, 4));
   for (let i = 0; i < 6; i++) cacheClear_('year_v1_' + (y - i));
@@ -917,6 +942,15 @@ function prop_(k) { return PropertiesService.getScriptProperties().getProperty(k
 function setProp_(k, v) { PropertiesService.getScriptProperties().setProperty(k, String(v)); }
 
 // ฟังก์ชันที่ตั้งใจให้รันจากตัวแก้ไข Apps Script เท่านั้น (กันคนนอกเรียกผ่านหน้าเว็บ)
+// ความเคลื่อนไหว "รับเข้า" ทั้งหมด (ใช้คำนวณล็อต) · cache จนกว่าจะมีการเขียนชีต
+function receiptMoves_() {
+  const hit = cacheGet_('rcpt_v1');
+  if (hit) return JSON.parse(hit).map((m) => ({ itemId: m[0], at: m[1], qty: m[2], before: m[3], exp: m[4], type: 'รับเข้า' }));
+  const rows = readTable_('moves').filter((m) => m.type === 'รับเข้า');
+  cachePut_('rcpt_v1', JSON.stringify(rows.map((m) => [m.itemId, m.at, num_(m.qty), num_(m.before), m.exp || ''])));
+  return rows;
+}
+
 function ownerOnly_() {
   const a = Session.getActiveUser().getEmail(), e = Session.getEffectiveUser().getEmail();
   if (!a || a !== e) throw new Error('ฟังก์ชันนี้รันได้จากตัวแก้ไข Apps Script เท่านั้น');
@@ -1019,7 +1053,8 @@ function clientApp_() {
   return { name: APP.NAME, short: APP.SHORT, prefix: APP.PREFIX, icon: APP.ICON, itemNoun: APP.ITEM_NOUN, reasonLabel: APP.REASON_LABEL,
     reasonRequired: APP.REASON_REQUIRED, askDept: APP.ASK_DEPT, askAck: APP.ASK_ACK, ackLabel: APP.ACK_LABEL, maxLines: APP.MAX_LINES,
     expiryWarnDays: APP.EXPIRY_WARN_DAYS, roles: ROLES, empTypes: CFG.EMP_TYPES, site: APP.REPORT.SITE, orderTitle: APP.REPORT.ORDER_TITLE,
-    locNoun: APP.LOC_NOUN, lineMode: APP.LINE_MODE, dailyHour: APP.DAILY_HOUR };
+    locNoun: APP.LOC_NOUN, lineMode: APP.LINE_MODE, dailyHour: APP.DAILY_HOUR,
+    itemWord: APP.ITEM_WORD || '', units: APP.UNITS || [] };
 }
 
 // ลำดับว่าง = ไว้ท้ายสุด
@@ -1033,7 +1068,7 @@ function catalog_() {
   const out = {
     app: clientApp_(),
     // หน้าเบิกเห็นเฉพาะของในตู้หลัก (ตู้ย่อยไม่มีการสแกนเบิก)
-    items: readTable_('items').filter((i) => i.active).sort(bySort_)
+    items: withLots_(readTable_('items').filter((i) => i.active), receiptMoves_()).sort(bySort_)
       .map((i) => ({ id: i.id, code: i.code, name: i.name, detail: i.detail, groupId: i.groupId, unit: i.unit, stock: num_(i.stock) - (sub[i.id] || 0), min: i.min, maxPer: i.maxPer, exp: i.exp, image: i.image })),
     groups: readTable_('groups').filter((g) => g.active).sort(bySort_).map((g) => ({ id: g.id, name: g.name, icon: g.icon })),
     reasons: readTable_('reasons').filter((r) => r.active).sort(bySort_).map((r) => ({ id: r.id, name: r.name, needNote: r.needNote })),
@@ -1104,7 +1139,7 @@ function getAdminData(token) {
   return {
     me: me_(a), app: clientApp_(),
     can: Object.keys(PERMS).reduce((o, k) => { o[k] = can_(a.role, k); return o; }, {}),
-    items: readTable_('items').slice().sort(bySort_).map(strip_),
+    items: withLots_(readTable_('items'), receiptMoves_()).sort(bySort_).map(strip_),
     groups: readTable_('groups').slice().sort(bySort_).map(strip_),
     reasons: readTable_('reasons').slice().sort(bySort_).map(strip_),
     depts: readTable_('depts').slice().sort(bySort_).map(strip_),
@@ -1198,7 +1233,7 @@ function readFields_(input, fields, ctx) {
 
 const ITEM_FIELDS = [['code', 'รหัสตู้/ป้าย', 'text'], ['name', 'ชื่อรายการ', 'text', true], ['detail', 'รายละเอียด/รุ่น', 'text'], ['groupId', 'กลุ่ม', 'group', true],
   ['unit', 'หน่วยนับ', 'text', true], ['min', 'จุดสั่งซื้อ', 'int'], ['reorder', 'จำนวนสั่งเติมแนะนำ', 'int'], ['maxPer', 'เบิกได้สูงสุดต่อครั้ง', 'int'],
-  ['exp', 'วันหมดอายุใกล้สุด', 'date'], ['location', 'ตำแหน่งจัดเก็บ', 'text'], ['image', 'รูปภาพ', 'url'], ['sort', 'ลำดับแสดง', 'int'], ['active', 'ใช้งานอยู่', 'bool'], ['note', 'หมายเหตุ', 'text']];
+  ['exp', 'วันหมดอายุยอดเดิม', 'date'], ['location', 'ตำแหน่งจัดเก็บ', 'text'], ['image', 'รูปภาพ', 'url'], ['sort', 'ลำดับแสดง', 'int'], ['active', 'ใช้งานอยู่', 'bool'], ['note', 'หมายเหตุ', 'text']];
 
 // เพิ่ม/แก้รายการ (ยอดคงเหลือแก้ที่นี่ไม่ได้ — ใช้รับเข้า/ปรับสต็อก) · รายการใหม่ใส่ opening = ยอดยกมาได้
 function saveItem(token, input) {
@@ -1229,6 +1264,37 @@ function saveItem(token, input) {
     clearCaches_();
     return getAdminData(token);
   });
+}
+
+// อัปโหลดรูปรายการขึ้น Google Drive (โฟลเดอร์ของบัญชีเจ้าของสคริปต์) แชร์แบบ "ทุกคนที่มีลิงก์ดูได้" → คืนลิงก์รูปย่อ
+// input = { data: 'data:image/jpeg;base64,…' } หน้าเว็บย่อรูปก่อนส่ง (≤ ~140 KB)
+function uploadImage(token, input) {
+  const a = auth_(token, 'uploadImage');
+  const m = String((input || {}).data || '').match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) throw new Error('ไฟล์รูปไม่ถูกต้อง');
+  const bytes = Utilities.base64Decode(m[2]);
+  if (bytes.length > 160000) throw new Error('รูปใหญ่เกินไป');
+  const file = imageFolder_().createFile(Utilities.newBlob(bytes, 'image/' + m[1], 'item-' + now_().replace(/\D/g, '') + '.' + (m[1] === 'jpeg' ? 'jpg' : m[1])));
+  try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (err) {
+    file.setTrashed(true);
+    throw new Error('แชร์รูปแบบ "ทุกคนที่มีลิงก์" ไม่ได้ (บัญชี Google นี้อาจถูกองค์กรจำกัดการแชร์)');
+  }
+  log_(a.name, 'อัปโหลดรูป', file.getId(), '');
+  return { url: 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w600' };
+}
+function imageFolder_() {
+  const p = PropertiesService.getScriptProperties(), id = p.getProperty('IMAGE_FOLDER_ID');
+  if (id) { try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { /* โฟลเดอร์ถูกลบ → สร้างใหม่ */ } }
+  const f = DriveApp.createFolder('รูป' + (APP.ITEM_WORD || 'รายการ') + ' — ' + APP.NAME);
+  p.setProperty('IMAGE_FOLDER_ID', f.getId());
+  return f;
+}
+// รันครั้งเดียวจากตัวแก้ไข เพื่อให้สิทธิ์ Google Drive และสร้างโฟลเดอร์รูป
+function setupImageFolder() {
+  ownerOnly_();
+  const url = imageFolder_().getUrl();
+  Logger.log('โฟลเดอร์รูป: ' + url);
+  return url;
 }
 
 function saveMaster(token, table, input) {
@@ -1375,7 +1441,6 @@ function receiveStock(token, input) {
         ol.received = num_(ol.received) + q;
       }
       const before = num_(it.stock);
-      it.exp = nextExp_(before, it.exp, l.exp || '');
       it.stock = before + q; it.updatedAt = at;
       touched[it.id] = it;
       moves.push({ at: at, itemId: it.id, type: 'รับเข้า', qty: q, before: before, after: it.stock, ref: rcId, exp: l.exp || '', by: a.name, loc: mainLoc_().id });
@@ -2100,7 +2165,7 @@ function cronRetryLine(e) {
 
 function cronWeekly(e) {
   if (!fromTrigger_(e)) return '';
-  const msg = formatWeeklyMsg_(stockAlerts_(readTable_('items').filter((i) => !isDemo_(i.id)), today_(), APP.EXPIRY_WARN_DAYS), APP);   // ไม่แจ้งยาทดสอบ
+  const msg = formatWeeklyMsg_(stockAlerts_(withLots_(readTable_('items').filter((i) => !isDemo_(i.id)), receiptMoves_()), today_(), APP.EXPIRY_WARN_DAYS), APP);   // ไม่แจ้งยาทดสอบ
   if (msg) sendLine_(msg);
   return msg;
 }
@@ -2171,7 +2236,7 @@ function sharedClientCode_() {
 const API_ = {
   getCatalog: getCatalog, submitRequest: submitRequest,
   adminLogin: adminLogin, adminLogout: adminLogout, changePin: changePin,
-  getAdminData: getAdminData, getDashData: getDashData, getYearData: getYearData, saveItem: saveItem, saveMaster: saveMaster, bulkEmployees: bulkEmployees,
+  getAdminData: getAdminData, getDashData: getDashData, getYearData: getYearData, saveItem: saveItem, uploadImage: uploadImage, saveMaster: saveMaster, bulkEmployees: bulkEmployees,
   receiveStock: receiveStock, adjustStock: adjustStock, cancelRequest: cancelRequest, listAdmins: listAdmins, saveAdmin: saveAdmin,
   getSettings: getSettings, setPublicUrl: setPublicUrl, rotateSiteCode: rotateSiteCode, testLine: testLine, checkStock: checkStock,
   saveOrder: saveOrder, closeOrder: closeOrder, monthReport: monthReport,

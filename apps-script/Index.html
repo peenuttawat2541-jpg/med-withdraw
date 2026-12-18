@@ -191,7 +191,7 @@
     <main class="page" id="tStock" hidden>
       <div class="page-hd">
         <div><h1>สต็อก</h1><p>ยอดคงเหลือ จุดสั่งซื้อ และวันหมดอายุของแต่ละรายการ</p></div>
-        <button class="btn" id="btnNewItem" data-need="saveItem"><svg class="ic"><use href="#i-plus"/></svg>เพิ่มรายการ</button>
+        <button class="btn" id="btnNewItem" data-need="saveItem"><svg class="ic"><use href="#i-plus"/></svg><span class="add-item-l">เพิ่มรายการ</span></button>
         <button class="btn" id="btnRecv" data-need="receiveStock"><svg class="ic"><use href="#i-receive"/></svg>รับของเข้า</button>
         <button class="btn primary" id="btnOrder" data-need="saveOrder"><svg class="ic"><use href="#i-clipboard"/></svg>สร้างใบสั่ง</button>
       </div>
@@ -309,8 +309,6 @@
     <p class="rv-hint" id="rvHint" hidden></p>
     <div class="grid2">
       <label class="f"><span>วันที่รับ *</span><input type="date" id="rvDate" required></label>
-      <label class="f"><span>ผู้ขาย / แหล่งที่มา</span><input id="rvSup" maxlength="100"></label>
-      <label class="f"><span>เลขที่เอกสาร / PO</span><input id="rvDoc" maxlength="60"></label>
       <label class="f"><span>หมายเหตุ</span><input id="rvNote" maxlength="300"></label>
     </div>
     <label class="f"><span>รายการ จำนวน และวันหมดอายุ (ถ้ามี)</span></label>
@@ -747,6 +745,7 @@
   function setAD(a) { AD = a; YD = null; renderTab(); }
   function renderAdminShell() {
     setAppName(AD.app.name);
+    document.querySelectorAll('.add-item-l').forEach((e) => { e.textContent = 'เพิ่มรายการ' + itemWord(); });
     $('aWho').textContent = AD.me.name === AD.me.roleName ? AD.me.name : AD.me.name + ' (' + AD.me.roleName + ')';
     document.querySelectorAll('[data-need]').forEach((el) => { el.hidden = !AD.can[el.dataset.need]; });
     $('hFlow').textContent = AD.app.reasonLabel.split('/')[0].trim() + ' → ' + AD.app.itemNoun + 'ที่ใช้';
@@ -939,7 +938,7 @@
         (low ? ' <span class="tag warn">ต่ำกว่าขั้นต่ำ</span>' : '') + '</span></div><div class="meter"><i class="' + lvl(r.days) + '" style="width:' + (r.days == null ? 100 : Math.max(4, Math.min(100, r.days / 60 * 100))) + '%"></i></div>' +
         '<b class="rw-d ' + lvl(r.days) + '">' + (r.days == null ? '-' : dayTxt(r.days)) + '</b></div>';
     }).join('') : '<div class="empty">' + ic('shield-check') + 'ยังไม่มีการใช้ใน 30 วันล่าสุด</div>') +
-      (exp.length ? '<div class="sub-hd">' + ic('clock', 'sm') + 'ใกล้หมดอายุ</div>' + exp.map((i) => { const d = daysTo(i.exp); return '<div class="rw"><div class="rw-n"><b>' + esc(i.name) + '</b><span>หมดอายุ ' + fmtD(i.exp) + '</span></div><span class="tag ' + (d < 0 ? 'bad' : 'warn') + '">' + (d < 0 ? 'หมดอายุแล้ว' : 'อีก ' + d + ' วัน') + '</span></div>'; }).join('') : '');
+      (exp.length ? '<div class="sub-hd">' + ic('clock', 'sm') + 'ใกล้หมดอายุ</div>' + exp.map((i) => { const d = daysTo(i.exp); return '<div class="rw"><div class="rw-n"><b>' + esc(i.name) + '</b><span>หมดอายุ ' + fmtD(i.exp) + (i.expQty && i.expQty < i.stock ? ' (' + nf(i.expQty) + ' ' + esc(i.unit) + ')' : '') + '</span></div><span class="tag ' + (d < 0 ? 'bad' : 'warn') + '">' + (d < 0 ? 'หมดอายุแล้ว' : 'อีก ' + d + ' วัน') + '</span></div>'; }).join('') : '');
   }
 
   // อันดับผู้เบิก / รายการ
@@ -1261,13 +1260,18 @@
       const n = qty(i), pct = i.min > 0 ? Math.min(100, Math.round(n / (i.min * 3) * 100)) : 100;
       const cls = n <= 0 ? 'bad' : isLow(i) ? 'warn' : '';
       const d = i.exp ? daysTo(i.exp) : null, inSub = sub[i.id] || 0;
-      return '<tr><td><b>' + esc(i.name) + '</b>' + (i.detail ? ' <span class="muted">' + esc(i.detail) + '</span>' : '') + '<div class="muted">' + esc(i.id) + (i.code ? ', ป้าย ' + esc(i.code) : '') + (i.location ? ', ' + esc(i.location) : '') + '</div></td>' +
+      return '<tr><td><b>' + esc(i.name) + '</b>' + (i.detail ? ' <span class="muted">' + esc(i.detail) + '</span>' : '') + '<div class="muted">' + esc(i.id) + (i.code ? ', ป้าย ' + esc(i.code) : '') + '</div></td>' +
         '<td class="hide-sm">' + esc(groupName(i.groupId)) + '</td><td class="n"><b>' + nf(n) + '</b> ' + esc(i.unit) + '<div class="lvl"><i class="' + cls + '" style="width:' + pct + '%"></i></div>' +
         (!l && inSub ? '<div class="muted split-n">ตู้หลัก ' + nf(i.stock - inSub) + ' · ตู้อื่น ' + nf(inSub) + '</div>' : '') + '</td>' +
-        '<td class="n">' + (i.min === '' ? '-' : nf(i.min)) + '</td><td>' + (i.exp ? '<span class="tag ' + (d < 0 ? 'bad' : d <= w ? 'warn' : '') + '">' + fmtD(i.exp) + '</span>' : '-') + '</td>' +
+        '<td class="n">' + (i.min === '' ? '-' : nf(i.min)) + '</td><td>' + (i.exp ? '<span class="tag ' + (d < 0 ? 'bad' : d <= w ? 'warn' : '') + '">' + fmtD(i.exp) + '</span>' + lotNote(i) : '-') + '</td>' +
         '<td class="actions">' + (AD.can.adjustStock ? '<button class="btn ghost icon sm" data-adj="' + esc(i.id) + '" title="ปรับยอดตู้หลัก" aria-label="ปรับยอด ' + esc(i.name) + '">' + ic('sliders') + '</button>' : '') +
         (AD.can.saveItem ? '<button class="btn ghost icon sm" data-edit="' + esc(i.id) + '" title="แก้ไข" aria-label="แก้ไข ' + esc(i.name) + '">' + ic('pencil') + '</button>' : '') + '</td></tr>';
     }).join('') || '<tr><td colspan="6" class="empty">ไม่มีรายการ</td></tr>';
+  }
+  // ใต้วันหมดอายุ: จำนวนของล็อตที่หมดอายุก่อน + จำนวนล็อตอื่น
+  function lotNote(i) {
+    const n = (i.lots || []).filter((l) => l.qty > 0).length;
+    return n > 1 ? '<div class="muted lot-n">' + nf(i.expQty) + ' ' + esc(i.unit) + ' · อีก ' + (n - 1) + ' ล็อต</div>' : '';
   }
   // ตู้ย่อย: คงเหลือในตู้เทียบระดับเติม
   function renderSubStock(l, q) {
@@ -1408,6 +1412,9 @@
       if (type === 'select') return '<label class="f"' + wide + '><span>' + esc(label) + (req ? ' *' : '') + '</span><select ' + at + '>' + opts.map((o) => { const ov = Array.isArray(o) ? o[0] : o, ol = Array.isArray(o) ? o[1] : o; return '<option value="' + esc(ov) + '"' + (String(ov) === String(v) ? ' selected' : '') + '>' + esc(ol) + '</option>'; }).join('') + '</select></label>';
       if (type === 'textarea') return '<label class="f"' + wide + '><span>' + esc(label) + (req ? ' *' : '') + '</span><textarea ' + at + '>' + esc(v) + '</textarea></label>';
       if (type === 'info') return '<div class="muted"' + wide.replace('"grid-column', '"margin-top:12px;grid-column') + '>' + label + '</div>';
+      if (type === 'image') return '<div class="f img-f"' + wide + '><span>' + esc(label) + '</span><div class="img-up"><div class="thumb">' + (v ? '<img src="' + esc(v) + '" alt="" referrerpolicy="no-referrer">' : ic('image')) + '</div>' +
+        '<input type="hidden" ' + at + ' value="' + esc(v) + '"><label class="btn sm"><input type="file" accept="image/*" hidden data-img>' + ic('upload', 'sm') + '<span>' + (v ? 'เปลี่ยนรูป' : 'อัปโหลดรูป') + '</span></label>' +
+        '<button type="button" class="btn ghost sm" data-img-rm' + (v ? '' : ' hidden') + '>ลบรูป</button><span class="muted img-st"></span></div></div>';
       return '<label class="f"' + wide + '><span>' + esc(label) + (req ? ' *' : '') + '</span><input ' + at + ' type="' + (type === 'int' ? 'number" min="0" step="1" inputmode="numeric' : type === 'date' ? 'date' : type === 'url' ? 'url' : 'text') + '" value="' + esc(v) + '"></label>';
     }).join('') + '</div>';
     $('formErr').textContent = '';
@@ -1426,15 +1433,79 @@
       .catch((e) => { if (!onAuthErr(e)) $('formErr').textContent = e.message; }).finally(() => busy($('formSave'), false));
   });
 
-  function openItem(it) {
-    const fields = [['name', 'ชื่อรายการ', 'text', 1], ['detail', 'รายละเอียด / รุ่น', 'text'], ['groupId', 'กลุ่ม', 'select', 1, AD.groups.filter((g) => g.active || (it && g.id === it.groupId)).map((g) => [g.id, g.name])],
-      ['unit', 'หน่วยนับ', 'text', 1], ['code', 'รหัสตู้ / ป้าย', 'text'], ['location', 'ตำแหน่งจัดเก็บ', 'text'],
-      ['min', 'จุดสั่งซื้อ (ต่ำกว่านี้แจ้งเตือน)', 'int'], ['reorder', 'จำนวนสั่งเติมแนะนำ', 'int'], ['maxPer', 'เบิกได้สูงสุดต่อครั้ง (ว่าง = ไม่จำกัด)', 'int'], ['exp', 'วันหมดอายุใกล้สุด', 'date'],
-      ['image', 'ลิงก์รูปภาพ (https://…)', 'url', 0, null, 'wide'], ['sort', 'ลำดับแสดง', 'int'], ['note', 'หมายเหตุ', 'text'], ['active', 'ใช้งานอยู่ (แสดงในหน้าเบิก)', 'bool']];
-    if (!it) fields.splice(4, 0, ['opening', 'ยอดยกมา (จำนวนที่มีตอนนี้)', 'int']);
-    else fields.push(['', 'คงเหลือ <b>' + nf(it.stock) + ' ' + esc(it.unit) + '</b> แก้ยอดได้ที่ปุ่ม "ปรับยอด" หรือ "รับของเข้า" เท่านั้น', 'info']);
-    openForm(it ? 'แก้ไข ' + it.name : 'เพิ่มรายการใหม่', fields, it, (d) => { if (it) d.id = it.id; return api('saveItem', TOKEN, d).then(setAD); });
+  const itemWord = () => (AD.app && AD.app.itemWord) || '';
+  // หน่วยนับ: รายการจาก APP.UNITS + หน่วยเดิมของรายการ (ถ้าไม่อยู่ในรายการ) · ไม่มี APP.UNITS = พิมพ์เอง
+  function unitField(it) {
+    const units = (AD.app && AD.app.units) || [];
+    if (!units.length) return ['unit', 'หน่วยนับ', 'text', 1];
+    const cur = it && it.unit && units.indexOf(it.unit) < 0 ? [it.unit] : [];
+    return ['unit', 'หน่วยนับ', 'select', 1, [['', 'เลือกหน่วยนับ']].concat(cur.concat(units).map((u) => [u, u]))];
   }
+  // ล็อตคงเหลือ (คำนวณแบบหมดอายุก่อนใช้ก่อน)
+  function lotsHtml(it) {
+    const lots = (it.lots || []).filter((l) => l.qty > 0);
+    if (!lots.length) return '';
+    return 'ล็อตคงเหลือ (หมดอายุก่อน ใช้ก่อน)<div class="lots">' + lots.map((l) => '<span class="tag' + (l.exp && daysTo(l.exp) < 0 ? ' bad' : l.exp && daysTo(l.exp) <= AD.app.expiryWarnDays ? ' warn' : '') + '">' +
+      (l.exp ? 'หมดอายุ ' + fmtD(l.exp) : 'ไม่ระบุวันหมดอายุ') + ' · ' + nf(l.qty) + ' ' + esc(it.unit) + (l.date ? ' · รับ ' + fmtD(l.date) : l.base ? ' · ยอดเดิม' : '') + '</span>').join('') + '</div>';
+  }
+  function openItem(it) {
+    const w = itemWord();
+    const fields = [['name', 'ชื่อ' + (w || 'รายการ'), 'text', 1], ['detail', 'รายละเอียด', 'text'], ['groupId', 'กลุ่ม', 'select', 1, AD.groups.filter((g) => g.active || (it && g.id === it.groupId)).map((g) => [g.id, g.name])],
+      unitField(it), ['code', 'รหัสตู้ / ป้าย', 'text'],
+      ['min', 'จุดสั่งซื้อ (ต่ำกว่านี้แจ้งเตือน)', 'int'], ['reorder', 'จำนวนสั่งเติมแนะนำ', 'int'], ['maxPer', 'เบิกได้สูงสุดต่อครั้ง (ว่าง = ไม่จำกัด)', 'int'], ['exp', it ? 'วันหมดอายุของยอดเดิม' : 'วันหมดอายุของยอดยกมา', 'date'],
+      ['image', 'รูปภาพ', 'image', 0, null, 'wide'], ['sort', 'ลำดับแสดง', 'int'], ['note', 'หมายเหตุ', 'text'], ['active', 'ใช้งานอยู่ (แสดงในหน้าเบิก)', 'bool']];
+    if (!it) fields.splice(4, 0, ['opening', 'ยอดยกมา (จำนวนที่มีตอนนี้)', 'int']);
+    else {
+      fields.push(['', 'คงเหลือ <b>' + nf(it.stock) + ' ' + esc(it.unit) + '</b> แก้ยอดได้ที่ปุ่ม "ปรับยอด" หรือ "รับของเข้า" เท่านั้น', 'info']);
+      const lh = lotsHtml(it);
+      if (lh) fields.push(['', lh + '<div class="muted">ล็อตใหม่เกิดจาก "รับของเข้า" พร้อมวันหมดอายุ · ช่อง "วันหมดอายุของยอดเดิม" ใช้กับยอดที่มีก่อนรับเข้าผ่านระบบ</div>', 'info']);
+    }
+    const rec = it ? Object.assign({}, it, { exp: it.baseExp != null ? it.baseExp : it.exp }) : null;
+    openForm(it ? 'แก้ไข ' + it.name : 'เพิ่มรายการ' + w, fields, rec, (d) => { if (it) d.id = it.id; return api('saveItem', TOKEN, d).then(setAD); });
+  }
+  // อัปโหลดรูป: ย่อในเครื่อง (ด้านยาวสุด 640px JPEG) แล้วส่งขึ้น Google Drive
+  function shrinkImage(file) {
+    return new Promise((res, rej) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        let size = 640, q = 0.82, out = '';
+        for (let k = 0; k < 5; k++) {
+          const r = Math.min(1, size / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.naturalWidth * r)); c.height = Math.max(1, Math.round(img.naturalHeight * r));
+          const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+          out = c.toDataURL('image/jpeg', q);
+          if (out.length <= 180000) return res(out);
+          size = Math.round(size * 0.8); q = Math.max(0.6, q - 0.08);
+        }
+        rej(new Error('รูปใหญ่เกินไป ลองใช้รูปอื่น'));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('เปิดไฟล์รูปนี้ไม่ได้')); };
+      img.src = url;
+    });
+  }
+  $('formBody').addEventListener('change', (ev) => {
+    const inp = ev.target.closest('[data-img]');
+    if (!inp || !inp.files || !inp.files[0]) return;
+    const box = inp.closest('.img-up'), st = box.querySelector('.img-st'), hid = box.querySelector('input[type=hidden]');
+    st.textContent = 'กำลังอัปโหลด…'; $('formSave').disabled = true;
+    shrinkImage(inp.files[0]).then((data) => api('uploadImage', TOKEN, { data: data })).then((r) => {
+      hid.value = r.url;
+      box.querySelector('.thumb').innerHTML = '<img src="' + esc(r.url) + '" alt="" referrerpolicy="no-referrer">';
+      box.querySelector('[data-img-rm]').hidden = false;
+      inp.nextElementSibling.nextElementSibling.textContent = 'เปลี่ยนรูป';
+      st.textContent = 'อัปโหลดแล้ว กด "บันทึก" เพื่อใช้รูปนี้';
+    }).catch((e) => { if (!onAuthErr(e)) st.textContent = e.message; }).finally(() => { inp.value = ''; $('formSave').disabled = false; });
+  });
+  $('formBody').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-img-rm]');
+    if (!b) return;
+    const box = b.closest('.img-up');
+    box.querySelector('input[type=hidden]').value = '';
+    box.querySelector('.thumb').innerHTML = ic('image');
+    box.querySelector('.img-st').textContent = '';
+    b.hidden = true;
+  });
   // ปรับยอดตู้หลักเท่านั้น (ตู้ย่อยใช้ "ตรวจนับ") · ยอดที่ส่งไป = ยอดในตู้หลัก
   function openAdjust(it) {
     const inSub = subSum()[it.id] || 0, main = it.stock - inSub, u = esc(it.unit);
@@ -1456,7 +1527,7 @@
   function openRecv(order) {
     RV_ORDER = order || null;
     $('itemList').innerHTML = AD.items.filter((i) => i.active).map((i) => '<option value="' + esc(itemLabel(i)) + '">').join('');
-    $('rvDate').value = isoDay(new Date()); $('rvSup').value = order ? order.supplier : ''; $('rvDoc').value = ''; $('rvNote').value = '';
+    $('rvDate').value = isoDay(new Date()); $('rvNote').value = '';
     $('rvTitle').textContent = order ? 'รับเข้าตามใบสั่ง ' + order.id : 'รับของเข้า';
     $('rvHint').hidden = !order;
     $('rvAdd').hidden = !!order;
@@ -1486,7 +1557,7 @@
     if (bad) { $('rvErr').textContent = bad; return; }
     busy($('rvSave'), true);
     if (!lines.length) { $('rvErr').textContent = 'กรุณาใส่รายการที่รับเข้าอย่างน้อย 1 รายการ'; return; }
-    api('receiveStock', TOKEN, { date: $('rvDate').value, supplier: $('rvSup').value, docNo: $('rvDoc').value, note: $('rvNote').value, orderId: RV_ORDER ? RV_ORDER.id : '', lines: lines })
+    api('receiveStock', TOKEN, { date: $('rvDate').value, note: $('rvNote').value, orderId: RV_ORDER ? RV_ORDER.id : '', lines: lines })
       .then((r) => {
         $('dRecv').close(); setAD(r.data);
         toast('บันทึกรับเข้า ' + r.id + ' แล้ว' + (r.orderStatus ? ' ใบสั่ง' + (r.orderStatus === 'รับครบ' ? 'รับครบแล้ว' : 'ยังค้างรับบางรายการ') : ''), 4000);

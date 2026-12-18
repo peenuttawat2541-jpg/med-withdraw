@@ -1,5 +1,5 @@
 // สร้างโดย tools/build.js — ห้ามแก้ด้วยมือ
-const CACHE = 'MED-7e9134412b';
+const CACHE = 'MED-72de57d8bf';
 const HOME = new URL('./', self.location).href;
 const SHELL = ['./', 'manifest.webmanifest', 'assets/icon-192.png', 'assets/icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
