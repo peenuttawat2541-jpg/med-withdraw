@@ -802,7 +802,10 @@ function expandDash_(d) {
 }
 
 // ================================================================ 4) ชีต / cache / lock
-let MEMO_ = {};   // ข้อมูลที่อ่านแล้วในการเรียกครั้งนี้ (ล้างทุกครั้งที่เขียน)
+// การอ่านชีตคือส่วนที่ช้าที่สุด → ใน 1 คำขออ่านแต่ละแท็บครั้งเดียว (ล้างเฉพาะแท็บที่เขียน) · มีเทสต์จำกัดจำนวนครั้งที่อ่าน
+let MEMO_ = {};   // ข้อมูลที่อ่านแล้วในการเรียกครั้งนี้ (เขียนแท็บไหน ล้างเฉพาะแท็บนั้น)
+let HEAD_ = {};   // key → { sh, head } ชีต + หัวคอลัมน์ที่ตรวจแล้วในการเรียกครั้งนี้
+function resetMemo_() { MEMO_ = {}; HEAD_ = {}; }
 
 function ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
 
@@ -831,18 +834,33 @@ function now_() { return Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd HH:
 function today_() { return Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd'); }
 function fmtCell_(v, type) { return Utilities.formatDate(v, tz_(), type === 'd' ? 'yyyy-MM-dd' : 'yyyy-MM-dd HH:mm:ss'); }
 
+const hasCols_ = (key, head) => headers_(key).every((h) => head.indexOf(h) >= 0);
+
 function readTable_(key) {
   if (MEMO_[key]) return MEMO_[key];
-  const sh = tsheet_(key);
-  MEMO_[key] = tableFromValues_(T[key], sh.getDataRange().getValues(), fmtCell_);
+  let sh = ss_().getSheetByName(T[key].sheet), values = sh ? sh.getDataRange().getValues() : null;
+  if (!values || !hasCols_(key, values[0].map(String))) {   // ยังไม่มีชีต/ขาดคอลัมน์ → สร้างให้ครบแล้วอ่านใหม่
+    sh = tsheet_(key);
+    values = sh.getDataRange().getValues();
+  }
+  HEAD_[key] = { sh: sh, head: values[0].map(String) };
+  MEMO_[key] = tableFromValues_(T[key], values, fmtCell_);
   return MEMO_[key];
+}
+
+// ชีต + หัวคอลัมน์สำหรับเขียน (อ่านหัวตารางครั้งเดียวต่อคำขอ)
+function target_(key) {
+  if (HEAD_[key]) return HEAD_[key];
+  let sh = ss_().getSheetByName(T[key].sheet), head = sh && sh.getLastColumn() > 0 ? head_(sh) : null;
+  if (!head || !hasCols_(key, head)) { sh = tsheet_(key); head = head_(sh); }
+  return (HEAD_[key] = { sh: sh, head: head });
 }
 
 function head_(sh) { return sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String); }
 
 function appendRows_(key, objs) {
   if (!objs.length) return;
-  const sh = tsheet_(key), head = head_(sh);
+  const { sh, head } = target_(key);
   const start = sh.getLastRow() + 1;
   sh.getRange(start, 1, objs.length, head.length).setValues(objs.map((o) => objToRow_(T[key], o, head)));
   objs.forEach((o, i) => { o._row = start + i; });
@@ -851,28 +869,29 @@ function appendRows_(key, objs) {
 
 function updateRows_(key, objs) {
   if (!objs.length) return;
-  const sh = tsheet_(key), head = head_(sh);
-  objs.forEach((o) => {
-    if (!o._row) throw new Error('ไม่พบแถวที่จะแก้ไข');
-    const rg = sh.getRange(o._row, 1, 1, head.length);
-    rg.setValues([objToRow_(T[key], o, head, rg.getValues()[0])]);
-  });
+  const { sh, head } = target_(key);
+  if (objs.some((o) => !o._row)) throw new Error('ไม่พบแถวที่จะแก้ไข');
+  // อ่านค่าเดิม (คอลัมน์ที่ผู้ใช้เพิ่มเอง) ครั้งเดียวทั้งช่วง แล้วเขียนเฉพาะแถวที่แก้
+  const rows = objs.map((o) => o._row), top = rows.reduce((m, r) => Math.min(m, r)), end = rows.reduce((m, r) => Math.max(m, r));
+  const prev = sh.getRange(top, 1, end - top + 1, head.length).getValues();
+  objs.forEach((o) => { sh.getRange(o._row, 1, 1, head.length).setValues([objToRow_(T[key], o, head, prev[o._row - top])]); });
   delete MEMO_[key];
 }
 
 // เขียนช่องเดียว (แถวไม่เคยถูกลบ เพราะยกเลิก = เปลี่ยนสถานะ)
 function setCell_(key, row, field, value) {
-  const sh = tsheet_(key), label = T[key].cols.filter((c) => c[0] === field)[0][1];
-  sh.getRange(row, head_(sh).indexOf(label) + 1).setValue(value);
+  const { sh, head } = target_(key), label = T[key].cols.filter((c) => c[0] === field)[0][1];
+  sh.getRange(row, head.indexOf(label) + 1).setValue(value);
   delete MEMO_[key];
 }
 
 // เลขลำดับต่อเนื่องเก็บใน Script Properties (เร็วกว่าอ่านทั้งชีต) · ไม่มีค่า → หาเลขล่าสุดจากชีต
-function counter_(name, scan) {
+// count = จองหลายเลขในครั้งเดียว → คืนเลขแรก
+function counter_(name, scan, count) {
   const p = PropertiesService.getScriptProperties(), k = 'seq_' + name;
   const raw = p.getProperty(k);
   const n = (raw == null || raw === '' ? scan() : Number(raw)) + 1;
-  p.setProperty(k, String(n));
+  p.setProperty(k, String(n + (count || 1) - 1));
   return n;
 }
 function maxSeq_(ids, prefix) {
@@ -886,16 +905,18 @@ function nextRequestId_(yymm) {
 }
 function nextMoveIds_(n) {
   const pre = APP.PREFIX + '-MV-', out = [];
-  for (let i = 0; i < n; i++) out.push(pre + String(counter_('mv', () => maxSeq_(readTable_('moves').map((m) => m.id), pre))).padStart(6, '0'));
+  if (!n) return out;
+  const first = counter_('mv', () => maxSeq_(readTable_('moves').map((m) => m.id), pre), n);
+  for (let i = 0; i < n; i++) out.push(pre + String(first + i).padStart(6, '0'));
   return out;
 }
 
 // CacheService เก็บได้ ≤ 100KB ต่อคีย์ → แบ่งเป็นก้อน ~90KB
-function cachePut_(key, str) {
+function cachePut_(key, str, ttl) {
   const size = 30000, n = Math.ceil(str.length / size) || 1, o = {};   // ขีดจำกัด 100KB นับเป็นไบต์ ตัวอักษรไทย = 3 ไบต์
   for (let i = 0; i < n; i++) o[key + '_' + i] = str.substr(i * size, size);
   o[key + '_n'] = String(n);
-  try { CacheService.getScriptCache().putAll(o, CFG.CACHE_TTL); } catch (e) { /* ใหญ่เกิน cache ก็อ่านจากชีตแทน */ }
+  try { CacheService.getScriptCache().putAll(o, ttl || CFG.CACHE_TTL); } catch (e) { /* ใหญ่เกิน cache ก็อ่านจากชีตแทน */ }
 }
 function cacheGet_(key) {
   const c = CacheService.getScriptCache(), n = Number(c.get(key + '_n'));
@@ -907,18 +928,22 @@ function cacheGet_(key) {
   for (let i = 0; i < n; i++) { const p = g[key + '_' + i]; if (p == null) return null; out += p; }
   return out;
 }
-function cacheClear_(key) {
-  const c = CacheService.getScriptCache(), n = Number(c.get(key + '_n')) || 0;
-  const keys = [key + '_n'];
-  for (let i = 0; i < n; i++) keys.push(key + '_' + i);
-  c.removeAll(keys);
+// ลบแค่ตัวนับ (_n) ก็อ่าน cache ไม่ได้แล้ว ส่วนที่เหลือหมดอายุเอง
+function cacheClear_(keys) { CacheService.getScriptCache().removeAll(keys.map((k) => k + '_n')); }
+
+// หลังบันทึก: ให้ชีตเขียนเสร็จก่อน แล้วล้าง cache ที่คำนวณจากข้อมูล · ข้อมูลล็อต (rcpt_v1) ไม่ล้าง เพราะเปลี่ยนเฉพาะตอนรับเข้า (addReceipts_)
+function saved_() {
+  SpreadsheetApp.flush();
+  const keys = ['cat_v1', 'dash_v2'], y = Number(today_().slice(0, 4));
+  for (let i = 0; i < 6; i++) keys.push('year_v1_' + (y - i));   // สรุปรายปี: ย้อนหลัง 6 ปี (นำเข้า/ข้อมูลทดสอบเขียนย้อนหลังได้)
+  cacheClear_(keys);
 }
+// ล้างทุกอย่าง: ใช้กับงานที่เขียนชีตเองโดยตรง (นำเข้า/รีเซ็ต/ข้อมูลทดสอบ)
 function clearCaches_() {
-  cacheClear_('cat_v1'); cacheClear_('dash_v2'); cacheClear_('rcpt_v1');
-  // สรุปรายปี: ล้างย้อนหลัง 6 ปี (นำเข้า/ข้อมูลทดสอบเขียนย้อนหลังได้)
-  const y = Number(today_().slice(0, 4));
-  for (let i = 0; i < 6; i++) cacheClear_('year_v1_' + (y - i));
-  MEMO_ = {};
+  saved_();
+  cacheClear_(['rcpt_v1']);
+  CacheService.getScriptCache().put('rcpt_gen', Utilities.getUuid(), 21600);
+  resetMemo_();
 }
 
 function log_(by, action, ref, detail) {
@@ -928,7 +953,8 @@ function log_(by, action, ref, detail) {
 function withLock_(fn) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) throw new Error('ระบบกำลังบันทึกรายการอื่นอยู่ กรุณาลองใหม่อีกครั้ง');
-  try { MEMO_ = {}; return fn(); } finally { lock.releaseLock(); }
+  // flush ก่อนปล่อยคิว: คนถัดไปต้องเห็นยอดล่าสุด
+  try { resetMemo_(); return fn(); } finally { try { SpreadsheetApp.flush(); } finally { lock.releaseLock(); } }
 }
 
 // จุดเก็บที่ใช้งานอยู่ (จุดหลักก่อน) · ยังไม่มีชีต/ยังไม่ setup → มีแค่จุดหลักเสมือน (id ว่าง)
@@ -941,15 +967,28 @@ function mainLoc_() { return locs_().filter((l) => l.main)[0] || locs_()[0]; }
 function prop_(k) { return PropertiesService.getScriptProperties().getProperty(k); }
 function setProp_(k, v) { PropertiesService.getScriptProperties().setProperty(k, String(v)); }
 
-// ฟังก์ชันที่ตั้งใจให้รันจากตัวแก้ไข Apps Script เท่านั้น (กันคนนอกเรียกผ่านหน้าเว็บ)
-// ความเคลื่อนไหว "รับเข้า" ทั้งหมด (ใช้คำนวณล็อต) · cache จนกว่าจะมีการเขียนชีต
+// ความเคลื่อนไหว "รับเข้า" ทั้งหมด (ใช้คำนวณล็อต) · cache 1 ชม. และเติมเองเมื่อรับเข้า → ไม่ต้องอ่านแท็บ "ความเคลื่อนไหว" ทุกครั้งที่บันทึก
+// rcpt_gen เปลี่ยนทุกครั้งที่รับเข้า: ถ้าเปลี่ยนระหว่างที่กำลังอ่านชีต = ข้อมูลที่อ่านมาเก่าแล้ว ไม่เก็บลง cache
 function receiptMoves_() {
   const hit = cacheGet_('rcpt_v1');
   if (hit) return JSON.parse(hit).map((m) => ({ itemId: m[0], at: m[1], qty: m[2], before: m[3], exp: m[4], type: 'รับเข้า' }));
+  const c = CacheService.getScriptCache(), gen = c.get('rcpt_gen');
   const rows = readTable_('moves').filter((m) => m.type === 'รับเข้า');
-  cachePut_('rcpt_v1', JSON.stringify(rows.map((m) => [m.itemId, m.at, num_(m.qty), num_(m.before), m.exp || ''])));
+  if (c.get('rcpt_gen') === gen) cachePut_('rcpt_v1', JSON.stringify(rows.map(rcptRow_)), 3600);
+  if (c.get('rcpt_gen') !== gen) cacheClear_(['rcpt_v1']);   // มีคนรับเข้าพอดีระหว่างเก็บ → ทิ้ง ให้ครั้งหน้าอ่านใหม่
   return rows;
 }
+function rcptRow_(m) { return [m.itemId, m.at, num_(m.qty), num_(m.before), m.exp || '']; }
+// เรียกใน withLock_ หลังเขียนความเคลื่อนไหวรับเข้า
+function addReceipts_(moves) {
+  SpreadsheetApp.flush();
+  const hit = cacheGet_('rcpt_v1');
+  cacheClear_(['rcpt_v1']);
+  CacheService.getScriptCache().put('rcpt_gen', Utilities.getUuid(), 21600);
+  if (hit) cachePut_('rcpt_v1', JSON.stringify(JSON.parse(hit).concat(moves.map(rcptRow_))), 3600);
+}
+
+// ฟังก์ชันที่ตั้งใจให้รันจากตัวแก้ไข Apps Script เท่านั้น (กันคนนอกเรียกผ่านหน้าเว็บ)
 
 function ownerOnly_() {
   const a = Session.getActiveUser().getEmail(), e = Session.getEffectiveUser().getEmail();
@@ -1120,7 +1159,7 @@ function submitRequest(site, input) {
     appendRows_('moves', moves);
     plan.changes.forEach((x) => { x.item.stock = x.after; x.item.updatedAt = at; });
     updateRows_('items', plan.changes.map((x) => x.item));
-    clearCaches_();
+    saved_();
     return { req: req, lines: lines, low: plan.low };
   });
   c.put(rk, String((Number(c.get(rk)) || 0) + 1), CFG.RATE_SEC);
@@ -1134,8 +1173,9 @@ function submitRequest(site, input) {
 }
 
 // ================================================================ 8) admin
-function getAdminData(token) {
-  const a = auth_(token, 'getAdminData');
+function getAdminData(token) { return adminData_(auth_(token, 'getAdminData')); }
+// ข้อมูลทั้งหน้าผู้ดูแล · ฟังก์ชันบันทึกเรียกหลังปล่อยคิวแล้ว (a = ผู้ดูแลที่ผ่าน auth_) แท็บที่ไม่ได้แก้ใช้ข้อมูลที่อ่านไว้
+function adminData_(a) {
   return {
     me: me_(a), app: clientApp_(),
     can: Object.keys(PERMS).reduce((o, k) => { o[k] = can_(a.role, k); return o; }, {}),
@@ -1239,7 +1279,7 @@ const ITEM_FIELDS = [['code', 'รหัสตู้/ป้าย', 'text'], ['n
 function saveItem(token, input) {
   const a = auth_(token, 'saveItem');
   input = input || {};
-  return withLock_(() => {
+  withLock_(() => {
     const items = readTable_('items');
     const v = readFields_(input, ITEM_FIELDS, { groups: readTable_('groups') });
     const id = String(input.id || '');
@@ -1261,9 +1301,9 @@ function saveItem(token, input) {
       if (opening > 0) appendRows_('moves', [{ id: nextMoveIds_(1)[0], at: at, itemId: rec.id, type: 'ยอดยกมา', qty: opening, before: 0, after: opening, ref: '', by: a.name }]);
       log_(a.name, 'เพิ่มรายการ', rec.id, v);
     }
-    clearCaches_();
-    return getAdminData(token);
+    saved_();
   });
+  return adminData_(a);
 }
 
 // อัปโหลดรูปรายการขึ้น Google Drive (โฟลเดอร์ของบัญชีเจ้าของสคริปต์) แชร์แบบ "ทุกคนที่มีลิงก์ดูได้" → คืนลิงก์รูปย่อ
@@ -1302,7 +1342,7 @@ function saveMaster(token, table, input) {
   const spec = MASTER[table];
   if (!spec) throw new Error('ไม่รู้จักตาราง');
   input = input || {};
-  return withLock_(() => {
+  withLock_(() => {
     const rows = readTable_(table);
     const v = readFields_(input, spec.fields, { depts: readTable_('depts') });
     const id = String(input.id || '');
@@ -1329,9 +1369,9 @@ function saveMaster(token, table, input) {
       appendRows_(table, [rec]);
       log_(a.name, 'เพิ่ม' + T[table].sheet, rec.id, v);
     }
-    clearCaches_();
-    return getAdminData(token);
+    saved_();
   });
+  return adminData_(a);
 }
 
 // วางรายชื่อจาก Excel/ชีต: 1 บรรทัด = "ชื่อ นามสกุล" [แท็บหรือ , ] "หน่วยงาน (ชื่อย่อ)"
@@ -1397,15 +1437,16 @@ function bulkEmployees(token, text, opts) {
   const sum = (x) => ({ added: x.add.length, moved: x.moved.length, revived: x.revived.length, same: x.same.length, dup: x.dup,
     newDepts: x.newDepts.map((d) => d.short), missing: x.missing.map((e) => fullName_(e)).sort((p, q) => p.localeCompare(q, 'th')) });
   if (opts.preview) return Object.assign({ preview: true }, sum(plan()));
-  return withLock_(() => {
+  const out = withLock_(() => {
     const x = plan(), off = opts.deactivateMissing ? x.missing.map((e) => Object.assign(e, { active: false, updatedAt: x.at })) : [];
     appendRows_('depts', x.newDepts);
     appendRows_('employees', x.add);
     updateRows_('employees', x.moved.concat(x.revived, off));
     log_(a.name, 'วางรายชื่อพนักงาน', '', { added: x.add.length, moved: x.moved.length, revived: x.revived.length, deactivated: off.length, newDepts: x.newDepts.length });
-    clearCaches_();
-    return Object.assign(sum(x), { deactivated: off.length, data: getAdminData(token) });
+    saved_();
+    return Object.assign(sum(x), { deactivated: off.length });
   });
+  return Object.assign(out, { data: adminData_(a) });
 }
 
 // รับของเข้า: input = { date, supplier, docNo, note, orderId?, lines:[{itemId, qty, exp}] }
@@ -1417,7 +1458,7 @@ function receiveStock(token, input) {
   if (!isDate_(date)) throw new Error('กรุณาใส่วันที่รับ');
   const lines = (Array.isArray(input.lines) ? input.lines : []).filter((l) => l && l.itemId);
   if (!lines.length) throw new Error('กรุณาเพิ่มรายการที่รับเข้าอย่างน้อย 1 รายการ');
-  return withLock_(() => {
+  const out = withLock_(() => {
     const items = readTable_('items');
     const at = now_();
     const orderId = String(input.orderId || '');
@@ -1457,16 +1498,18 @@ function receiveStock(token, input) {
       updateRows_('orders', [order]);
     }
     log_(a.name, 'รับเข้า', rcId, { lines: lines.length, orderId: orderId });
-    clearCaches_();
-    return { id: rcId, orderStatus: order ? order.status : '', data: getAdminData(token) };
+    addReceipts_(moves);
+    saved_();
+    return { id: rcId, orderStatus: order ? order.status : '' };
   });
+  return Object.assign(out, { data: adminData_(a) });
 }
 
 // สร้างใบสั่ง: input = { supplier, note, lines:[{itemId, qty}] } → ใบสั่งสถานะ "รอรับของ"
 function saveOrder(token, input) {
   const a = auth_(token, 'saveOrder');
   input = input || {};
-  return withLock_(() => {
+  const out = withLock_(() => {
     const lines = planOrder_(input.lines, readTable_('items'));
     const date = today_(), at = now_(), yymm = date.slice(2, 4) + date.slice(5, 7);
     const pre = APP.PREFIX + '-PO-' + yymm + '-';
@@ -1477,9 +1520,10 @@ function saveOrder(token, input) {
     appendRows_('orders', [order]);
     appendRows_('orderLines', lines);
     log_(a.name, 'สร้างใบสั่ง', id, { lines: lines.length });
-    clearCaches_();
-    return { id: id, data: getAdminData(token) };
+    saved_();
+    return { id: id };
   });
+  return Object.assign(out, { data: adminData_(a) });
 }
 
 // ปิดใบสั่งที่ไม่ได้รับของ (หรือรับไม่ครบและไม่รอแล้ว) · ไม่แตะสต็อก
@@ -1487,16 +1531,16 @@ function closeOrder(token, orderId, reason) {
   const a = auth_(token, 'closeOrder');
   reason = cleanText_(reason, 200);
   if (!reason) throw new Error('กรุณาระบุเหตุผลที่ปิดใบสั่ง');
-  return withLock_(() => {
+  withLock_(() => {
     const o = readTable_('orders').filter((x) => x.id === String(orderId || ''))[0];
     if (!o) throw new Error('ไม่พบใบสั่ง ' + orderId);
     if (!orderOpen_(o)) throw new Error('ใบสั่งนี้' + o.status + 'แล้ว');
     Object.assign(o, { status: o.status === CFG.ORDER_PART ? CFG.ORDER_CLOSED : CFG.ORDER_CANCEL, closeBy: a.name, closeReason: reason });
     updateRows_('orders', [o]);
     log_(a.name, 'ปิดใบสั่ง', o.id, { status: o.status, reason: reason });
-    clearCaches_();
-    return getAdminData(token);
+    saved_();
   });
+  return adminData_(a);
 }
 
 // ปรับยอดตู้หลัก: input = { itemId, count (ยอดในตู้หลักที่นับได้จริง), reason } · ตู้ย่อยใช้ countStock
@@ -1507,7 +1551,7 @@ function adjustStock(token, input) {
   if (!(count >= 0) || Math.floor(count) !== count) throw new Error('ยอดที่นับได้ต้องเป็นจำนวนเต็มไม่ติดลบ');
   const reason = cleanText_(input.reason, 200);
   if (!reason) throw new Error('กรุณาระบุเหตุผลการปรับสต็อก');
-  return withLock_(() => {
+  withLock_(() => {
     const it = readTable_('items').filter((i) => i.id === String(input.itemId || ''))[0];
     if (!it) throw new Error('ไม่พบรายการ');
     const sub = subStock_(readTable_('locStock'))[it.id] || 0;
@@ -1518,9 +1562,9 @@ function adjustStock(token, input) {
     it.stock = num_(it.stock) + diff; it.updatedAt = at;
     updateRows_('items', [it]);
     log_(a.name, 'ปรับสต็อก (ตู้หลัก)', it.id, { before: before, after: count, reason: reason });
-    clearCaches_();
-    return getAdminData(token);
+    saved_();
   });
+  return adminData_(a);
 }
 
 // ยกเลิกใบเบิก → คืนสต็อก (ใบที่นำเข้าจากระบบเก่าไม่เคยตัดสต็อก จึงไม่คืน)
@@ -1554,7 +1598,7 @@ function cancelRequest(token, reqId, reason) {
     lines.forEach((l) => { l.status = CFG.STATUS_CANCEL; });
     updateRows_('lines', lines);
     log_(a.name, 'ยกเลิกใบเบิก', req.id, { reason: reason });
-    clearCaches_();
+    saved_();
     return true;
   });
 }
@@ -1666,7 +1710,7 @@ function subLoc_(locId) {
 // ตั้งว่ายาอะไรอยู่ในตู้ย่อย + ระดับเติม: rows = [{itemId, par}] (รายการที่ไม่ส่งมา = เอาออกจากตู้ ต้องไม่มีของเหลือ)
 function saveLocItems(token, locId, rows) {
   const a = auth_(token, 'saveLocItems');
-  return withLock_(() => {
+  withLock_(() => {
     const loc = subLoc_(locId);
     if (loc.main) throw new Error(APP.LOC_NOUN + 'หลักมีทุกรายการอยู่แล้ว ขั้นต่ำตั้งที่หน้าแก้ไขรายการ');
     const items = readTable_('items'), all = readTable_('locStock'), cur = all.filter((r) => r.locId === loc.id), at = now_();
@@ -1694,16 +1738,16 @@ function saveLocItems(token, locId, rows) {
     updateRows_('locStock', upd);
     appendRows_('locStock', add);
     log_(a.name, 'ตั้งค่ายาในตู้', loc.id, { items: upd.filter((r) => r.active).length + add.length });
-    clearCaches_();
-    return getAdminData(token);
+    saved_();
   });
+  return adminData_(a);
 }
 
 // เติมตู้ย่อยจากตู้หลัก: input = { locId, note, lines:[{itemId, qty}] } → ความเคลื่อนไหว โอนออก (ตู้หลัก) + โอนเข้า (ตู้ย่อย) ยอดรวมเท่าเดิม
 function transferStock(token, input) {
   const a = auth_(token, 'transferStock');
   input = input || {};
-  return withLock_(() => {
+  const out = withLock_(() => {
     const loc = subLoc_(input.locId);
     if (loc.main) throw new Error('เลือก' + APP.LOC_NOUN + 'ที่ต้องการเติม');
     const rows = readTable_('locStock');
@@ -1722,16 +1766,17 @@ function transferStock(token, input) {
     appendRows_('moves', moves);
     updateRows_('locStock', plan.map((p) => p.row));
     log_(a.name, 'เติมตู้', id, { loc: loc.id, lines: plan.length });
-    clearCaches_();
-    return { id: id, data: getAdminData(token) };
+    saved_();
+    return { id: id };
   });
+  return Object.assign(out, { data: adminData_(a) });
 }
 
 // ตรวจนับ: input = { locId, lines:[{itemId, count}] } → นับได้น้อยกว่าระบบ = "ใช้จากตู้" · มากกว่า = "ปรับเพิ่ม"
 function countStock(token, input) {
   const a = auth_(token, 'countStock');
   input = input || {};
-  return withLock_(() => {
+  const out = withLock_(() => {
     const loc = subLoc_(input.locId), items = readTable_('items'), rows = readTable_('locStock'), expected = {};
     const sub = subStock_(rows);
     const mine = loc.main ? [] : rows.filter((r) => r.locId === loc.id && (r.active !== false || num_(r.stock) > 0));
@@ -1759,9 +1804,10 @@ function countStock(token, input) {
     updateRows_('locations', [loc]);
     const used = plan.reduce((s, p) => s + (p.diff < 0 ? -p.diff : 0), 0), more = plan.reduce((s, p) => s + (p.diff > 0 ? p.diff : 0), 0);
     log_(a.name, 'ตรวจนับ', id, { loc: loc.id, counted: plan.length, changed: moves.length, used: used, more: more });
-    clearCaches_();
-    return { id: moves.length ? id : '', counted: plan.length, changed: moves.length, used: used, more: more, data: getAdminData(token) };
+    saved_();
+    return { id: moves.length ? id : '', counted: plan.length, changed: moves.length, used: used, more: more };
   });
+  return Object.assign(out, { data: adminData_(a) });
 }
 
 // ---- สรุปรายเดือน → ชีต "สรุป 2569-12" + "แบบตรวจ 2569" (เขียนใหม่ทั้งชีตทุกครั้ง แถว "ผู้ตรวจ" ที่กรอกไว้ไม่หาย)
@@ -1911,7 +1957,7 @@ function resetAllData() {
       if (last > 1) sh.deleteRows(2, last - 1);
     });
     tabs.forEach((n) => { const sh = ss_().getSheetByName(n); if (sh) ss_().deleteSheet(sh); });
-    MEMO_ = {};
+    resetMemo_();
     const L = readTable_('locations');
     if (L.length) updateRows_('locations', L.map((l) => Object.assign(l, { lastCount: '' })));
     Object.keys(p.getProperties()).forEach((k) => { if (k.indexOf('seq_') === 0) p.deleteProperty(k); });
@@ -2260,7 +2306,7 @@ function handlePost_(text) {
     if (!req || typeof req.action !== 'string') throw new Error('คำขอไม่ถูกต้อง');
     const fn = Object.prototype.hasOwnProperty.call(API_, req.action) ? API_[req.action] : null;
     if (!fn) throw new Error('ไม่รู้จัก action');
-    MEMO_ = {};
+    resetMemo_();
     return { ok: true, data: fn.apply(null, Array.isArray(req.args) ? req.args : []), message: '' };
   } catch (err) {
     return { ok: false, data: null, message: String(err && err.message ? err.message : err) };
