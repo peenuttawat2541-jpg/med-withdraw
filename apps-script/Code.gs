@@ -78,7 +78,7 @@ const ROLES = { admin: 'ผู้ดูแลระบบ', viewer: 'ดู Dash
 const PERMS = {
   getAdminData: ['admin', 'viewer'],
   getDashData: ['admin', 'viewer'], getYearData: ['admin', 'viewer'],
-  saveItem: ['admin'], uploadImage: ['admin'], saveMaster: ['admin'], bulkEmployees: ['admin'],
+  saveItem: ['admin'], deleteItem: ['admin'], uploadImage: ['admin'], saveMaster: ['admin'], bulkEmployees: ['admin'],
   receiveStock: ['admin'], adjustStock: ['admin'], cancelRequest: ['admin'],
   saveOrder: ['admin'], closeOrder: ['admin'], monthReport: ['admin'],
   saveLocItems: ['admin'], transferStock: ['admin'], countStock: ['admin'],
@@ -878,7 +878,7 @@ function updateRows_(key, objs) {
   delete MEMO_[key];
 }
 
-// เขียนช่องเดียว (แถวไม่เคยถูกลบ เพราะยกเลิก = เปลี่ยนสถานะ)
+// เขียนช่องเดียว (แถวใบเบิกไม่เคยถูกลบ เพราะยกเลิก = เปลี่ยนสถานะ)
 function setCell_(key, row, field, value) {
   const { sh, head } = target_(key), label = T[key].cols.filter((c) => c[0] === field)[0][1];
   sh.getRange(row, head.indexOf(label) + 1).setValue(value);
@@ -1335,6 +1335,44 @@ function setupImageFolder() {
   const url = imageFolder_().getUrl();
   Logger.log('โฟลเดอร์รูป: ' + url);
   return url;
+}
+
+// ลบรายการ: ยังไม่เคยใช้ (มีแค่ยอดยกมา) → ลบแถวจริง · มีประวัติแล้ว → ซ่อน (active=false) เพราะรายงานย้อนหลังอ้างรหัสนี้
+// และถ้าลบแถวจริง รหัสจะถูกออกซ้ำให้รายการใหม่ (nextSeq_)
+// opts.preview → { mode, name, unit, stock } ให้หน้าเว็บถามยืนยันก่อน · ลบจริงต้องส่ง opts.mode ที่ผู้ใช้ยืนยันแล้ว
+function deleteItem(token, itemId, opts) {
+  const a = auth_(token, 'deleteItem');
+  const id = String(itemId || '');
+  opts = opts || {};
+  const plan = () => {
+    const it = readTable_('items').filter((i) => i.id === id)[0];
+    if (!it) throw new Error('ไม่พบรายการ ' + id);
+    const open = {}, used = readTable_('orderLines').filter((l) => l.itemId === id);
+    readTable_('orders').filter(orderOpen_).forEach((o) => { open[o.id] = true; });
+    const po = used.filter((l) => open[l.orderId])[0];
+    if (po) throw new Error(it.name + ' อยู่ในใบสั่ง ' + po.orderId + ' ที่ยังไม่ปิด รับของหรือปิดใบสั่งก่อนลบ');
+    const history = used.length > 0 || readTable_('moves').some((m) => m.itemId === id && m.type !== 'ยอดยกมา') || readTable_('lines').some((l) => l.itemId === id);
+    if (history && num_(it.stock) !== 0) throw new Error(it.name + ' ยังเหลือ ' + num_(it.stock) + ' ' + it.unit + ' ปรับยอดหรือตรวจนับทุกตู้ให้เป็น 0 ก่อนลบ');
+    if (history && it.active === false) throw new Error(it.name + ' ถูกซ่อนอยู่แล้ว และมีประวัติการใช้งาน จึงลบถาวรไม่ได้');
+    return { it: it, mode: history ? 'hide' : 'delete' };
+  };
+  if (opts.preview) { const p = plan(); return { mode: p.mode, name: p.it.name, unit: p.it.unit, stock: num_(p.it.stock) }; }
+  const mode = withLock_(() => {
+    const p = plan(), it = p.it, at = now_();
+    if (opts.mode !== p.mode) throw new Error('ข้อมูลของรายการนี้เพิ่งเปลี่ยน กรุณากดลบใหม่อีกครั้ง');
+    if (p.mode === 'delete') {   // ลบตัวรายการท้ายสุด: ถ้าสะดุดกลางทาง รหัสยังไม่ว่างให้ออกซ้ำ
+      deleteWhere_('moves', (m) => m.itemId === id);
+      deleteWhere_('locStock', (r) => r.itemId === id);
+      deleteWhere_('items', (i) => i.id === id);
+    } else {
+      updateRows_('locStock', readTable_('locStock').filter((r) => r.itemId === id && r.active !== false).map((r) => Object.assign(r, { active: false, updatedAt: at })));
+      updateRows_('items', [Object.assign(it, { active: false, updatedAt: at })]);
+    }
+    log_(a.name, p.mode === 'delete' ? 'ลบรายการถาวร' : 'ซ่อนรายการ', id, { name: it.name, detail: it.detail, unit: it.unit, stock: num_(it.stock) });
+    saved_();
+    return p.mode;
+  });
+  return { mode: mode, data: adminData_(a) };
 }
 
 function saveMaster(token, table, input) {
@@ -2282,7 +2320,7 @@ function sharedClientCode_() {
 const API_ = {
   getCatalog: getCatalog, submitRequest: submitRequest,
   adminLogin: adminLogin, adminLogout: adminLogout, changePin: changePin,
-  getAdminData: getAdminData, getDashData: getDashData, getYearData: getYearData, saveItem: saveItem, uploadImage: uploadImage, saveMaster: saveMaster, bulkEmployees: bulkEmployees,
+  getAdminData: getAdminData, getDashData: getDashData, getYearData: getYearData, saveItem: saveItem, deleteItem: deleteItem, uploadImage: uploadImage, saveMaster: saveMaster, bulkEmployees: bulkEmployees,
   receiveStock: receiveStock, adjustStock: adjustStock, cancelRequest: cancelRequest, listAdmins: listAdmins, saveAdmin: saveAdmin,
   getSettings: getSettings, setPublicUrl: setPublicUrl, rotateSiteCode: rotateSiteCode, testLine: testLine, checkStock: checkStock,
   saveOrder: saveOrder, closeOrder: closeOrder, monthReport: monthReport,

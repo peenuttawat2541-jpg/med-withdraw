@@ -1486,7 +1486,23 @@
       if (lh) fields.push(['', lh + '<div class="muted">ล็อตใหม่เกิดจาก "รับของเข้า" พร้อมวันหมดอายุ · ช่อง "วันหมดอายุของยอดเดิม" ใช้กับยอดที่มีก่อนรับเข้าผ่านระบบ</div>', 'info']);
     }
     const rec = it ? Object.assign({}, it, { exp: it.baseExp != null ? it.baseExp : it.exp }) : null;
-    openForm(it ? 'แก้ไข ' + it.name : 'เพิ่มรายการ' + w, fields, rec, (d) => { if (it) d.id = it.id; d.unit = pickUnit(d.unit); return api('saveItem', TOKEN, d).then(setAD); });
+    openForm(it ? 'แก้ไข ' + it.name : 'เพิ่มรายการ' + w, fields, rec, (d) => { if (it) d.id = it.id; d.unit = pickUnit(d.unit); return api('saveItem', TOKEN, d).then(setAD); },
+      it && AD.can.deleteItem ? ['ลบ' + (w ? 'รายการ' + w : 'รายการ'), () => removeItem(it)] : null);
+  }
+  // ถามเซิร์ฟเวอร์ก่อนว่าจะเป็นการลบถาวรหรือซ่อน แล้วให้ผู้ใช้ยืนยัน
+  function removeItem(it) {
+    const btns = [$('formExtra'), $('formSave')], lock = (on) => btns.forEach((b) => { b.disabled = on; });
+    lock(true); $('formErr').textContent = '';
+    api('deleteItem', TOKEN, it.id, { preview: true }).then((p) => {
+      const ask = p.mode === 'delete'
+        ? 'ลบ "' + p.name + '" ถาวร?\n\nคงเหลือ ' + nf(p.stock) + ' ' + p.unit + ' · ยังไม่เคยมีการเบิกหรือรับเข้า\nลบแล้วกู้คืนไม่ได้'
+        : 'ซ่อน "' + p.name + '" ออกจากหน้าเบิกและสต็อก?\n\nคงเหลือ 0 ' + p.unit + ' · มีประวัติการใช้งาน จึงเก็บประวัติไว้ในรายงาน\nเปิดกลับมาใช้ได้ที่ตัวกรอง "' + STOCK_CHIPS.filter((c) => c[0] === 'off')[0][1] + '"';
+      if (!confirm(ask)) return;
+      return api('deleteItem', TOKEN, it.id, { mode: p.mode }).then((r) => {
+        $('dForm').close(); setAD(r.data);
+        toast((r.mode === 'delete' ? 'ลบ ' : 'ซ่อน ') + p.name + ' แล้ว');
+      });
+    }).catch((e) => { if (!onAuthErr(e)) $('formErr').textContent = e.message; }).finally(() => lock(false));
   }
   // อัปโหลดรูป: ย่อในเครื่อง (ด้านยาวสุด 640px JPEG) แล้วส่งขึ้น Google Drive
   function shrinkImage(file) {
