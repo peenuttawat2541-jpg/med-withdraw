@@ -1435,12 +1435,37 @@
 
   const itemWord = () => (AD.app && AD.app.itemWord) || '';
   // หน่วยนับ: รายการจาก APP.UNITS + หน่วยเดิมของรายการ (ถ้าไม่อยู่ในรายการ) · ไม่มี APP.UNITS = พิมพ์เอง
-  function unitField(it) {
-    const units = (AD.app && AD.app.units) || [];
-    if (!units.length) return ['unit', 'หน่วยนับ', 'text', 1];
-    const cur = it && it.unit && units.indexOf(it.unit) < 0 ? [it.unit] : [];
-    return ['unit', 'หน่วยนับ', 'select', 1, [['', 'เลือกหน่วยนับ']].concat(cur.concat(units).map((u) => [u, u]))];
+  // หน่วยที่เพิ่มเองไม่มีตารางเก็บ: ดึงจากหน่วยที่รายการต่าง ๆ ใช้อยู่ · เลือก UNIT_NEW = พิมพ์หน่วยใหม่
+  const UNIT_NEW = '__new__', unitKey = (u) => String(u || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  function unitList() {
+    const base = (AD.app && AD.app.units) || [], seen = {}, out = [];
+    const add = (u) => { const k = unitKey(u); if (k && !seen[k]) { seen[k] = true; out.push(u); } };
+    base.forEach(add);
+    AD.items.map((i) => i.unit).filter(Boolean).sort((a, b) => a.localeCompare(b, 'th')).forEach(add);
+    return out;
   }
+  function unitField(it) {
+    if (!((AD.app && AD.app.units) || []).length) return ['unit', 'หน่วยนับ', 'text', 1];
+    const units = unitList();
+    const cur = it && it.unit && units.indexOf(it.unit) < 0 ? [it.unit] : [];
+    return ['unit', 'หน่วยนับ', 'select', 1, [['', 'เลือกหน่วยนับ']].concat(cur.concat(units).map((u) => [u, u]), [[UNIT_NEW, '+ เพิ่มหน่วยใหม่…']])];
+  }
+  // หน่วยที่จะบันทึก: พิมพ์ซ้ำกับที่มีอยู่ → ใช้หน่วยเดิม
+  function pickUnit(v) {
+    if (v !== UNIT_NEW) return v;
+    const el = $('formBody').querySelector('[data-unit-new]'), t = el ? el.value.replace(/\s+/g, ' ').trim() : '';
+    if (!t) throw new Error('กรุณาพิมพ์ชื่อหน่วยใหม่');
+    return unitList().filter((u) => unitKey(u) === unitKey(t))[0] || t;
+  }
+  $('formBody').addEventListener('change', (ev) => {
+    const sel = ev.target;
+    if (sel.tagName !== 'SELECT' || sel.name !== 'unit') return;
+    const old = sel.parentElement.querySelector('[data-unit-new]');
+    if (sel.value !== UNIT_NEW) { if (old) old.remove(); return; }
+    if (old) return;
+    sel.insertAdjacentHTML('afterend', '<input data-unit-new type="text" maxlength="20" required placeholder="พิมพ์หน่วยใหม่ เช่น ม้วน" aria-label="หน่วยใหม่" style="margin-top:8px">');
+    sel.nextElementSibling.focus();
+  });
   // ล็อตคงเหลือ (คำนวณแบบหมดอายุก่อนใช้ก่อน)
   function lotsHtml(it) {
     const lots = (it.lots || []).filter((l) => l.qty > 0);
@@ -1461,7 +1486,7 @@
       if (lh) fields.push(['', lh + '<div class="muted">ล็อตใหม่เกิดจาก "รับของเข้า" พร้อมวันหมดอายุ · ช่อง "วันหมดอายุของยอดเดิม" ใช้กับยอดที่มีก่อนรับเข้าผ่านระบบ</div>', 'info']);
     }
     const rec = it ? Object.assign({}, it, { exp: it.baseExp != null ? it.baseExp : it.exp }) : null;
-    openForm(it ? 'แก้ไข ' + it.name : 'เพิ่มรายการ' + w, fields, rec, (d) => { if (it) d.id = it.id; return api('saveItem', TOKEN, d).then(setAD); });
+    openForm(it ? 'แก้ไข ' + it.name : 'เพิ่มรายการ' + w, fields, rec, (d) => { if (it) d.id = it.id; d.unit = pickUnit(d.unit); return api('saveItem', TOKEN, d).then(setAD); });
   }
   // อัปโหลดรูป: ย่อในเครื่อง (ด้านยาวสุด 640px JPEG) แล้วส่งขึ้น Google Drive
   function shrinkImage(file) {
