@@ -926,16 +926,16 @@
   function renderRunway(X) {
     const byId = {};
     AD.items.forEach((i) => { byId[i.id] = i; });
-    const w = AD.app.expiryWarnDays;
+    const w = AD.app.expiryWarnDays, sub = subSum(), many = locs().length > 1;
     const rows = X.runway.filter((r) => r.days != null).slice(0, 6);
-    X.runway.filter((r) => r.days == null && byId[r.id] && byId[r.id].min !== '' && r.stock <= byId[r.id].min).forEach((r) => rows.push(r));
+    X.runway.filter((r) => r.days == null && byId[r.id] && isLowItem(byId[r.id], sub)).forEach((r) => rows.push(r));
     const dayTxt = (d) => (d === 0 ? 'หมดแล้ว' : d > 365 ? 'เกิน 1 ปี' : nf(d) + ' วัน');
     const lvl = (d) => (d == null ? 'warn' : d <= 7 ? 'bad' : d <= 21 ? 'warn' : 'ok');
     const exp = AD.items.filter((i) => i.active && i.exp && i.stock > 0 && daysTo(i.exp) <= w).sort((a, b) => a.exp.localeCompare(b.exp));
     $('runway').innerHTML = (rows.length ? rows.map((r) => {
-      const it = byId[r.id] || {}, low = it.min !== '' && it.min != null && r.stock <= it.min;
+      const it = byId[r.id], low = !!it && isLowItem(it, sub);
       return '<div class="rw"><div class="rw-n"><b>' + esc(r.name) + '</b><span>เหลือ ' + nf(r.stock) + ' ' + esc(r.unit) + (!r.rate ? ', 30 วันไม่มีการเบิก' : r.rate < 0.1 ? ', ใช้ ' + nf(r.used) + ' ' + esc(r.unit) + ' ใน 30 วัน' : ', ใช้ราว ' + (r.rate >= 1 ? nf(Math.round(r.rate)) : r.rate.toFixed(1)) + ' ' + esc(r.unit) + '/วัน') +
-        (low ? ' <span class="tag warn">ต่ำกว่าขั้นต่ำ</span>' : '') + '</span></div><div class="meter"><i class="' + lvl(r.days) + '" style="width:' + (r.days == null ? 100 : Math.max(4, Math.min(100, r.days / 60 * 100))) + '%"></i></div>' +
+        (low ? ' <span class="tag warn">' + (many ? 'ตู้หลักเหลือ ' + nf(mainStock(it, sub)) + ' ' : '') + 'ต่ำกว่าขั้นต่ำ</span>' : '') + '</span></div><div class="meter"><i class="' + lvl(r.days) + '" style="width:' + (r.days == null ? 100 : Math.max(4, Math.min(100, r.days / 60 * 100))) + '%"></i></div>' +
         '<b class="rw-d ' + lvl(r.days) + '">' + (r.days == null ? '-' : dayTxt(r.days)) + '</b></div>';
     }).join('') : '<div class="empty">' + ic('shield-check') + 'ยังไม่มีการใช้ใน 30 วันล่าสุด</div>') +
       (exp.length ? '<div class="sub-hd">' + ic('clock', 'sm') + 'ใกล้หมดอายุ</div>' + exp.map((i) => { const d = daysTo(i.exp); return '<div class="rw"><div class="rw-n"><b>' + esc(i.name) + '</b><span>หมดอายุ ' + fmtD(i.exp) + (i.expQty && i.expQty < i.stock ? ' (' + nf(i.expQty) + ' ' + esc(i.unit) + ')' : '') + '</span></div><span class="tag ' + (d < 0 ? 'bad' : 'warn') + '">' + (d < 0 ? 'หมดอายุแล้ว' : 'อีก ' + d + ' วัน') + '</span></div>'; }).join('') : '');
@@ -1225,6 +1225,8 @@
   const subSum = () => { const o = {}; (AD.locStock || []).forEach((r) => { o[r.itemId] = (o[r.itemId] || 0) + (Number(r.stock) || 0); }); return o; };
   const locRows = (id) => (AD.locStock || []).filter((r) => r.locId === id && (r.active !== false || r.stock > 0));
   const mainStock = (i, sub) => i.stock - ((sub || subSum())[i.id] || 0);
+  // จุดสั่งซื้อยึดยอดตู้หลัก (ตู้ย่อยใช้ "ระดับเติม" ของตัวเอง) · วนหลายรายการให้ส่ง sub มาด้วย
+  const isLowItem = (i, sub) => i.min !== '' && i.min != null && mainStock(i, sub) <= i.min;
   const ago = (t) => { if (!t) return 'ยังไม่เคยนับ'; const d = Math.floor((Date.now() - new Date(String(t).replace(' ', 'T'))) / 864e5); return 'นับล่าสุด ' + fmtD(String(t).slice(0, 10)) + (d > 0 ? ' (' + d + ' วันก่อน)' : ' (วันนี้)'); };
   $('locSeg').addEventListener('click', (ev) => { const b = ev.target.closest('[data-loc]'); if (!b) return; LOC = b.dataset.loc; renderStock(); });
   function renderLocBar() {
@@ -1251,18 +1253,18 @@
     const many = locs().length > 1;
     $('stockHead').innerHTML = '<tr><th>รายการ</th><th class="hide-sm">กลุ่ม</th><th class="n">' + (l ? 'ในตู้หลัก' : 'คงเหลือ' + (many ? 'รวม' : '')) + '</th><th class="n">ขั้นต่ำ</th><th>หมดอายุ</th><th></th></tr>';
     const qty = (i) => (l ? mainStock(i, sub) : i.stock);
-    const isLow = (i) => i.min !== '' && i.stock <= i.min, isExp = (i) => i.exp && i.stock > 0 && daysTo(i.exp) <= w;
+    const isLow = (i) => isLowItem(i, sub), isExp = (i) => i.exp && i.stock > 0 && daysTo(i.exp) <= w;
     const cnt = { all: AD.items.filter((i) => i.active).length, low: AD.items.filter((i) => i.active && isLow(i)).length, exp: AD.items.filter((i) => i.active && isExp(i)).length, off: AD.items.filter((i) => !i.active).length };
     $('stockChips').innerHTML = STOCK_CHIPS.map((c) => '<button class="' + (SFILTER === c[0] ? 'on' : '') + '" data-s="' + c[0] + '">' + c[1] + ' ' + cnt[c[0]] + '</button>').join('');
     const list = AD.items.filter((i) => (SFILTER === 'off' ? !i.active : i.active) && (SFILTER !== 'low' || isLow(i)) && (SFILTER !== 'exp' || isExp(i)) &&
       (!q || (i.name + ' ' + i.detail + ' ' + i.code + ' ' + i.id).toLowerCase().indexOf(q) >= 0));
     $('stockRows').innerHTML = list.map((i) => {
-      const n = qty(i), pct = i.min > 0 ? Math.min(100, Math.round(n / (i.min * 3) * 100)) : 100;
-      const cls = n <= 0 ? 'bad' : isLow(i) ? 'warn' : '';
+      const n = qty(i), m = mainStock(i, sub), pct = i.min > 0 ? Math.max(0, Math.min(100, Math.round(m / (i.min * 3) * 100))) : 100;   // แถบ = ตู้หลักเทียบจุดสั่งซื้อ
+      const cls = m <= 0 ? 'bad' : isLow(i) ? 'warn' : '';
       const d = i.exp ? daysTo(i.exp) : null, inSub = sub[i.id] || 0;
       return '<tr><td><b>' + esc(i.name) + '</b>' + (i.detail ? ' <span class="muted">' + esc(i.detail) + '</span>' : '') + '<div class="muted">' + esc(i.id) + (i.code ? ', ป้าย ' + esc(i.code) : '') + '</div></td>' +
         '<td class="hide-sm">' + esc(groupName(i.groupId)) + '</td><td class="n"><b>' + nf(n) + '</b> ' + esc(i.unit) + '<div class="lvl"><i class="' + cls + '" style="width:' + pct + '%"></i></div>' +
-        (!l && inSub ? '<div class="muted split-n">ตู้หลัก ' + nf(i.stock - inSub) + ' · ตู้อื่น ' + nf(inSub) + '</div>' : '') + '</td>' +
+        (!l && inSub ? '<div class="muted split-n"><span' + (isLow(i) ? ' class="low"' : '') + '>ตู้หลัก ' + nf(m) + '</span> · ตู้อื่น ' + nf(inSub) + '</div>' : '') + '</td>' +
         '<td class="n">' + (i.min === '' ? '-' : nf(i.min)) + '</td><td>' + (i.exp ? '<span class="tag ' + (d < 0 ? 'bad' : d <= w ? 'warn' : '') + '">' + fmtD(i.exp) + '</span>' + lotNote(i) : '-') + '</td>' +
         '<td class="actions">' + (AD.can.adjustStock ? '<button class="btn ghost icon sm" data-adj="' + esc(i.id) + '" title="ปรับยอดตู้หลัก" aria-label="ปรับยอด ' + esc(i.name) + '">' + ic('sliders') + '</button>' : '') +
         (AD.can.saveItem ? '<button class="btn ghost icon sm" data-edit="' + esc(i.id) + '" title="แก้ไข" aria-label="แก้ไข ' + esc(i.name) + '">' + ic('pencil') + '</button>' : '') + '</td></tr>';
@@ -1477,7 +1479,7 @@
     const w = itemWord();
     const fields = [['name', 'ชื่อ' + (w || 'รายการ'), 'text', 1], ['detail', 'รายละเอียด', 'text'], ['groupId', 'กลุ่ม', 'select', 1, AD.groups.filter((g) => g.active || (it && g.id === it.groupId)).map((g) => [g.id, g.name])],
       unitField(it), ['code', 'รหัสตู้ / ป้าย', 'text'],
-      ['min', 'จุดสั่งซื้อ (ต่ำกว่านี้แจ้งเตือน)', 'int'], ['reorder', 'จำนวนสั่งเติมแนะนำ', 'int'], ['maxPer', 'เบิกได้สูงสุดต่อครั้ง (ว่าง = ไม่จำกัด)', 'int'], ['exp', it ? 'วันหมดอายุของยอดเดิม' : 'วันหมดอายุของยอดยกมา', 'date'],
+      ['min', 'จุดสั่งซื้อ (' + (locs().length > 1 ? 'ตู้หลัก' : '') + 'ต่ำกว่านี้แจ้งเตือน)', 'int'], ['reorder', 'จำนวนสั่งเติมแนะนำ', 'int'], ['maxPer', 'เบิกได้สูงสุดต่อครั้ง (ว่าง = ไม่จำกัด)', 'int'], ['exp', it ? 'วันหมดอายุของยอดเดิม' : 'วันหมดอายุของยอดยกมา', 'date'],
       ['image', 'รูปภาพ', 'image', 0, null, 'wide'], ['sort', 'ลำดับแสดง', 'int'], ['note', 'หมายเหตุ', 'text'], ['active', 'ใช้งานอยู่ (แสดงในหน้าเบิก)', 'bool']];
     if (!it) fields.splice(4, 0, ['opening', 'ยอดยกมา (จำนวนที่มีตอนนี้)', 'int']);
     else {
@@ -1629,28 +1631,29 @@
   $('ordMore').addEventListener('click', () => { ORD_ALL = !ORD_ALL; renderOrders(); });
   $('ordRows').addEventListener('click', (ev) => { const tr = ev.target.closest('[data-o]'); if (tr) openOrderView(tr.dataset.o); });
 
-  // สร้างใบสั่ง: ติ๊กรายการที่ต่ำกว่าขั้นต่ำไว้ให้ · จำนวนแนะนำ = "จำนวนสั่งเติมแนะนำ" หรือเติมให้ถึง 2 เท่าของขั้นต่ำ
-  const isLowItem = (i) => i.min !== '' && i.stock <= i.min;
-  const suggestQty = (i) => (i.reorder > 0 ? i.reorder : Math.max(1, (Number(i.min) || 0) * 2 - i.stock));
+  // สร้างใบสั่ง: ติ๊กรายการที่ต่ำกว่าขั้นต่ำไว้ให้ · จำนวนแนะนำ = "จำนวนสั่งเติมแนะนำ" หรือเติมตู้หลักให้ถึง 2 เท่าของขั้นต่ำ
+  const suggestQty = (i, sub) => (i.reorder > 0 ? i.reorder : Math.max(1, (Number(i.min) || 0) * 2 - Math.max(0, mainStock(i, sub))));
   let OSEL = {}, OFILTER = 'all';
   function renderOrderList() {
     const q = $('oq').value.trim().toLowerCase();
-    const items = AD.items.filter((i) => i.active).sort((a, b) => (isLowItem(b) - isLowItem(a)));
+    const sub = subSum(), many = locs().length > 1;
+    const items = AD.items.filter((i) => i.active).sort((a, b) => (isLowItem(b, sub) - isLowItem(a, sub)));
     const nSel = Object.keys(OSEL).length;
     $('oChips').innerHTML = [['all', 'ทั้งหมด'], ['low', 'ต่ำกว่าขั้นต่ำ'], ['sel', 'ที่เลือก ' + nSel]].map((c) => '<button type="button" class="' + (OFILTER === c[0] ? 'on' : '') + '" data-of="' + c[0] + '">' + c[1] + '</button>').join('');
-    const list = items.filter((i) => (OFILTER !== 'low' || isLowItem(i)) && (OFILTER !== 'sel' || OSEL[i.id]) && (!q || (i.name + ' ' + i.detail + ' ' + i.id).toLowerCase().indexOf(q) >= 0));
+    const list = items.filter((i) => (OFILTER !== 'low' || isLowItem(i, sub)) && (OFILTER !== 'sel' || OSEL[i.id]) && (!q || (i.name + ' ' + i.detail + ' ' + i.id).toLowerCase().indexOf(q) >= 0));
     $('oList').innerHTML = list.map((i) => {
-      const on = !!OSEL[i.id];
+      const on = !!OSEL[i.id], m = mainStock(i, sub), inSub = sub[i.id] || 0;
       return '<div class="ord-row' + (on ? ' on' : '') + '" data-oi="' + esc(i.id) + '"><label class="ord-chk"><input type="checkbox"' + (on ? ' checked' : '') + ' aria-label="เลือก ' + esc(i.name) + '"></label>' +
-        '<div class="ord-n"><b>' + esc(i.name) + (i.detail ? ' ' + esc(i.detail) : '') + '</b><span>คงเหลือ ' + nf(i.stock) + ' ' + esc(i.unit) + (i.min !== '' ? ', ขั้นต่ำ ' + nf(i.min) : '') + '</span>' +
-        (isLowItem(i) ? '<span class="tag ' + (i.stock <= 0 ? 'bad' : 'warn') + '">' + (i.stock <= 0 ? 'หมด' : 'ต่ำกว่าขั้นต่ำ') + '</span>' : '') + '</div>' +
-        '<label class="qty ord-q"><input type="number" min="1" step="1" inputmode="numeric" value="' + (on ? OSEL[i.id] : '') + '" placeholder="' + suggestQty(i) + '" aria-label="จำนวนสั่ง ' + esc(i.name) + '"><span class="u">' + esc(i.unit) + '</span></label></div>';
+        '<div class="ord-n"><b>' + esc(i.name) + (i.detail ? ' ' + esc(i.detail) : '') + '</b><span>' + (many ? 'ตู้หลักเหลือ ' : 'คงเหลือ ') + nf(m) + ' ' + esc(i.unit) + (inSub ? ' (ตู้อื่น ' + nf(inSub) + ')' : '') + (i.min !== '' ? ', ขั้นต่ำ ' + nf(i.min) : '') + '</span>' +
+        (isLowItem(i, sub) ? '<span class="tag ' + (m <= 0 ? 'bad' : 'warn') + '">' + (m <= 0 ? (many ? 'ตู้หลักหมด' : 'หมด') : 'ต่ำกว่าขั้นต่ำ') + '</span>' : '') + '</div>' +
+        '<label class="qty ord-q"><input type="number" min="1" step="1" inputmode="numeric" value="' + (on ? OSEL[i.id] : '') + '" placeholder="' + suggestQty(i, sub) + '" aria-label="จำนวนสั่ง ' + esc(i.name) + '"><span class="u">' + esc(i.unit) + '</span></label></div>';
     }).join('') || '<p class="empty">ไม่มีรายการ</p>';
     $('oCount').textContent = nSel ? 'เลือก ' + nSel + ' รายการ' : '';
   }
   $('btnOrder').addEventListener('click', () => {
     OSEL = {}; OFILTER = 'all';
-    AD.items.filter((i) => i.active && isLowItem(i)).forEach((i) => { OSEL[i.id] = suggestQty(i); });
+    const sub = subSum();
+    AD.items.filter((i) => i.active && isLowItem(i, sub)).forEach((i) => { OSEL[i.id] = suggestQty(i, sub); });
     $('oq').value = ''; $('oSup').value = ''; $('oNote').value = ''; $('oErr').textContent = '';
     renderOrderList();
     $('dOrder').showModal();

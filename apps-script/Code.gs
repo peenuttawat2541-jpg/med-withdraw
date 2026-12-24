@@ -269,7 +269,8 @@ function validateRequest_(input, ctx, app) {
 }
 
 // คำนวณการตัดสต็อก (ทั้งใบหรือไม่ตัดเลย) → { changes:[{item, qty, before, after}], low:[...ที่เพิ่งต่ำกว่าจุดสั่งซื้อ] }
-function planIssue_(lines) {
+// sub = ยอดในตู้ย่อยต่อรายการ (subStock_) → จุดสั่งซื้อเทียบกับยอดตู้หลัก · null = มีจุดเก็บเดียว
+function planIssue_(lines, sub) {
   const short = [];
   const changes = lines.map((l) => {
     const before = num_(l.item.stock), after = before - l.qty;
@@ -277,8 +278,17 @@ function planIssue_(lines) {
     return { item: l.item, qty: l.qty, before: before, after: after };
   });
   if (short.length) throw new Error('ของไม่พอ: ' + short.join(', ') + ' — กรุณาแก้จำนวนแล้วส่งใหม่');
-  return { changes: changes, low: changes.filter((c) => crossedMin_(c.item, c.before, c.after)) };
+  return { changes: changes, low: changes.map((c) => ({ item: c.item, before: mainOf_(c.item, sub, c.before), after: mainOf_(c.item, sub, c.after), inMain: !!sub })).filter((c) => crossedMin_(c.item, c.before, c.after)) };
 }
+
+// จุดสั่งซื้อยึดยอดตู้หลัก = ยอดรวม − ตู้ย่อย (ตู้ย่อยเติมจากตู้หลัก มี "ระดับเติม" ของตัวเอง)
+function mainOf_(item, sub, stock) { return num_(stock === undefined ? item.stock : stock) - ((sub && sub[item.id]) || 0); }
+// รายการที่ตู้หลักถึง/ต่ำกว่าจุดสั่งซื้อ → สำเนาที่ stock = ยอดตู้หลัก
+function lowItems_(items, sub) {
+  return (items || []).filter((i) => i.active !== false && i.min !== '' && i.min != null && mainOf_(i, sub) <= num_(i.min))
+    .map((i) => Object.assign({}, i, { stock: mainOf_(i, sub), inMain: !!sub }));
+}
+function leftTxt_(x, app) { return (x.inMain ? ' ' + app.LOC_NOUN + 'หลักเหลือ ' : ' เหลือ '); }
 
 // แจ้งเตือนเฉพาะตอน "ข้าม" จุดสั่งซื้อ (ไม่แจ้งซ้ำทุกครั้งที่เบิก)
 function crossedMin_(item, before, after) {
@@ -324,15 +334,15 @@ function formatRequestMsg_(req, lines, low, app) {
   out.push('🕒 ' + String(req.at).slice(0, 16));
   if (low && low.length) {
     out.push('', '⚠️ ถึงจุดสั่งซื้อแล้ว:');
-    low.forEach((c) => { out.push('• ' + c.item.name + ' เหลือ ' + c.after + ' ' + c.item.unit + ' (ขั้นต่ำ ' + c.item.min + ')'); });
+    low.forEach((c) => { out.push('• ' + c.item.name + leftTxt_(c, app) + c.after + ' ' + c.item.unit + ' (ขั้นต่ำ ' + c.item.min + ')'); });
   }
   return out.join('\n');
 }
 
 // สรุปประจำสัปดาห์: ของที่ต่ำกว่าจุดสั่งซื้อ + ใกล้หมดอายุ/หมดอายุแล้ว (เฉพาะที่ยังมีของ) · today = 'yyyy-MM-dd'
-function stockAlerts_(items, today, warnDays) {
+function stockAlerts_(items, today, warnDays, sub) {
   const act = (items || []).filter((i) => i.active !== false);
-  const low = act.filter((i) => i.min !== '' && i.min != null && num_(i.stock) <= num_(i.min));
+  const low = lowItems_(act, sub);
   const exp = act.filter((i) => i.exp && num_(i.stock) > 0 && daysBetween_(today, i.exp) <= warnDays)
     .map((i) => ({ item: i, days: daysBetween_(today, i.exp) }))
     .sort((a, b) => a.days - b.days);
@@ -344,7 +354,7 @@ function formatWeeklyMsg_(alerts, app) {
   const out = [app.EMOJI + ' สรุปสต็อก' + app.ITEM_NOUN + ' ประจำสัปดาห์'];
   if (alerts.low.length) {
     out.push('', '🔻 ต่ำกว่าจุดสั่งซื้อ (' + alerts.low.length + ')');
-    alerts.low.forEach((i) => { out.push('• ' + i.name + ' เหลือ ' + i.stock + ' ' + i.unit + ' (ขั้นต่ำ ' + i.min + ')'); });
+    alerts.low.forEach((i) => { out.push('• ' + i.name + leftTxt_(i, app) + i.stock + ' ' + i.unit + ' (ขั้นต่ำ ' + i.min + ')'); });
   }
   if (alerts.exp.length) {
     out.push('', '⏰ ใกล้หมดอายุ / หมดอายุ (' + alerts.exp.length + ')');
@@ -365,7 +375,7 @@ function ledgerBalance_(moves) {
 
 // ---- ใบสั่ง
 // ตรวจรายการในใบสั่ง (รวมรายการซ้ำ) → บรรทัดพร้อมบันทึก · items = ชีต "รายการ"
-function planOrder_(lines, items) {
+function planOrder_(lines, items, sub) {
   const merged = {}, order = [];
   (Array.isArray(lines) ? lines : []).forEach((l) => {
     const id = String((l && l.itemId) || '');
@@ -380,7 +390,7 @@ function planOrder_(lines, items) {
   return order.map((id) => {
     const it = (items || []).filter((i) => i.id === id)[0];
     if (!it) throw new Error('ไม่พบรายการ ' + id);
-    return { itemId: id, itemName: it.name + (it.detail ? ' ' + it.detail : ''), unit: it.unit, stock: num_(it.stock), min: it.min === '' ? '' : num_(it.min), qty: merged[id], received: 0 };
+    return { itemId: id, itemName: it.name + (it.detail ? ' ' + it.detail : ''), unit: it.unit, stock: mainOf_(it, sub), min: it.min === '' ? '' : num_(it.min), qty: merged[id], received: 0 };
   });
 }
 
@@ -460,7 +470,7 @@ function formatDailyMsg_(reqs, lines, low, today, app) {
   });
   if (low.length) {
     out.push('', '⚠️ ต่ำกว่าขั้นต่ำ:');
-    low.forEach((i) => { out.push('• ' + i.name + ' เหลือ ' + i.stock + ' ' + i.unit + ' (ขั้นต่ำ ' + i.min + ')'); });
+    low.forEach((i) => { out.push('• ' + i.name + leftTxt_(i, app) + i.stock + ' ' + i.unit + ' (ขั้นต่ำ ' + i.min + ')'); });
   }
   return out.join('\n');
 }
@@ -495,7 +505,7 @@ function monthSummary_(items, moves, ym, locs) {
     subs.forEach((l) => { byLoc[l.id] = r.loc[l.id] || 0; inSubs += byLoc[l.id]; });
     (locs || []).filter((l) => l.main).forEach((l) => { byLoc[l.id] = close - inSubs; });
     return { id: r.id, name: r.name, unit: r.unit, min: r.min, open: r.open, in: r.in, out: r.out, used: r.used, adj: r.adj, close: close, xfer: r.xfer, byLoc: byLoc,
-      low: r.min !== '' && close <= r.min };
+      low: r.min !== '' && close - inSubs <= r.min };   // จุดสั่งซื้อเทียบกับตู้หลัก
   });
 }
 
@@ -962,6 +972,8 @@ function locs_() {
   const all = readTable_('locations').filter((l) => l.active !== false).sort((a, b) => (b.main - a.main) || bySort_(a, b));
   return all.length ? all : [{ id: '', name: APP.LOC_NOUN + 'หลัก', short: 'หลัก', main: true }];
 }
+// ยอดตู้ย่อยสำหรับเทียบจุดสั่งซื้อ · มีจุดเก็บเดียว → null
+function reorderSub_() { return locs_().length > 1 ? subStock_(readTable_('locStock')) : null; }
 function mainLoc_() { return locs_().filter((l) => l.main)[0] || locs_()[0]; }
 
 function prop_(k) { return PropertiesService.getScriptProperties().getProperty(k); }
@@ -1140,7 +1152,7 @@ function submitRequest(site, input) {
     const ctx = { items: readTable_('items'), employees: readTable_('employees'), reasons: readTable_('reasons'), depts: readTable_('depts') };
     const v = validateRequest_(input, ctx, APP);
     checkMain_(v.lines, subStock_(readTable_('locStock')));
-    const plan = planIssue_(v.lines);
+    const plan = planIssue_(v.lines, reorderSub_());
     const mloc = mainLoc_().id;
     const at = now_(), date = at.slice(0, 10);
     const id = nextRequestId_(date.slice(2, 4) + date.slice(5, 7));
@@ -1548,7 +1560,7 @@ function saveOrder(token, input) {
   const a = auth_(token, 'saveOrder');
   input = input || {};
   const out = withLock_(() => {
-    const lines = planOrder_(input.lines, readTable_('items'));
+    const lines = planOrder_(input.lines, readTable_('items'), reorderSub_());
     const date = today_(), at = now_(), yymm = date.slice(2, 4) + date.slice(5, 7);
     const pre = APP.PREFIX + '-PO-' + yymm + '-';
     const id = pre + String(counter_('po_' + yymm, () => maxSeq_(readTable_('orders').map((o) => o.id), pre))).padStart(3, '0');
@@ -1879,7 +1891,7 @@ function writeMonthReport_(ym) {
     .concat(many ? locs.map((l) => 'คงเหลือ ' + (l.short || l.name)) : []).concat(subs.length ? ['เติมตู้ย่อย (ย้ายภายใน)'] : []).concat(['หมายเหตุ']);
   const grid = [['สรุปรับเข้า–เบิกออก ' + APP.ITEM_NOUN + ' ประจำเดือน' + CFG.MONTHS[m - 1] + ' ' + by], [APP.REPORT.SITE + ' · สร้างโดยระบบเมื่อ ' + now_()], head]
     .concat(rows.map((r, i) => [i + 1, r.name, r.unit, r.min, r.open, r.in, r.out, r.used, r.adj, r.close]
-      .concat(many ? locs.map((l) => r.byLoc[l.id]) : []).concat(subs.length ? [r.xfer] : []).concat([r.low ? 'ต่ำกว่าขั้นต่ำ' : ''])))
+      .concat(many ? locs.map((l) => r.byLoc[l.id]) : []).concat(subs.length ? [r.xfer] : []).concat([r.low ? (many ? APP.LOC_NOUN + 'หลัก' : '') + 'ต่ำกว่าขั้นต่ำ' : ''])))
     .concat([[''], ['เบิก ' + st.reqs + ' ครั้ง · ใช้จาก' + APP.LOC_NOUN + ' (นับ) ' + st.usedQty + ' หน่วย · รับเข้า ' + st.receipts + ' ใบ · ต่ำกว่าขั้นต่ำ ' + st.low.length + ' รายการ'],
       ['ยกมา + รับเข้า − เบิก − ใช้จาก' + APP.LOC_NOUN + ' + ปรับยอด = คงเหลือรวม · "ใช้จาก' + APP.LOC_NOUN + '" มาจากการตรวจนับ (ยอดในระบบ − ยอดที่นับได้)']]);
   const sh = putGrid_(name, grid), W = head.length;
@@ -1888,7 +1900,8 @@ function writeMonthReport_(ym) {
   if (rows.length) {
     sh.getRange(3, 1, rows.length + 1, W).setBorder(true, true, true, true, true, true, '#bcd7f5', SpreadsheetApp.BorderStyle.SOLID);
     sh.getRange(4, 4, rows.length, W - 4).setNumberFormat('#,##0');
-    sh.getRange(4, 10, rows.length, 1).setFontWeight('bold').setFontColors(rows.map((r) => [r.low ? '#d1242b' : '#16224a']));
+    sh.getRange(4, 10, rows.length, 1).setFontWeight('bold');
+    sh.getRange(4, many ? 11 : 10, rows.length, 1).setFontColors(rows.map((r) => [r.low ? '#d1242b' : '#16224a']));   // ช่องตู้หลัก (จุดแรก)
     sh.getRange(4, W, rows.length, 1).setFontColors(rows.map(() => ['#d1242b']));
   }
   sh.setColumnWidth(1, 52); sh.setColumnWidth(2, 300); sh.setFrozenRows(3);
@@ -2249,7 +2262,7 @@ function cronRetryLine(e) {
 
 function cronWeekly(e) {
   if (!fromTrigger_(e)) return '';
-  const msg = formatWeeklyMsg_(stockAlerts_(withLots_(readTable_('items').filter((i) => !isDemo_(i.id)), receiptMoves_()), today_(), APP.EXPIRY_WARN_DAYS), APP);   // ไม่แจ้งยาทดสอบ
+  const msg = formatWeeklyMsg_(stockAlerts_(withLots_(readTable_('items').filter((i) => !isDemo_(i.id)), receiptMoves_()), today_(), APP.EXPIRY_WARN_DAYS, reorderSub_()), APP);   // ไม่แจ้งยาทดสอบ
   if (msg) sendLine_(msg);
   return msg;
 }
@@ -2272,7 +2285,7 @@ function cronDaily(e) {
   const lines = readTable_('lines').filter((l) => ids[l.reqId]);
   const used = {};
   lines.forEach((l) => { used[l.itemId] = true; });
-  const low = readTable_('items').filter((i) => used[i.id] && i.active !== false && i.min !== '' && num_(i.stock) <= num_(i.min));
+  const low = lowItems_(readTable_('items').filter((i) => used[i.id]), reorderSub_());
   const msg = formatDailyMsg_(reqs, lines, low, today_(), APP);
   if (!sendLine_(msg)) return '';
   markLineSent_(reqs.map((r) => r.id));
